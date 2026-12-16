@@ -1,0 +1,10 @@
+﻿# PyTorch CPU 빌드 (GPU 없이 사용 시)
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0
+
+mediapipe==1.4.0
+transformers==5.27.1
+opencv-python==5.1.0.95
+scikit-image==0.26.0
+scikit-learn==1.9.1
+gradio==6.33.1
