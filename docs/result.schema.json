@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://toneai.local/schemas/result.schema.json",
+  "title": "ToneAI AnalysisResult",
+  "oneOf": [
+    { "$ref": "#/$defs/success" },
+    { "$ref": "#/$defs/failure" }
+  ],
+  "$defs": {
+    "season": {
+      "type": "string",
+      "enum": ["spring_warm", "summer_cool", "autumn_warm", "winter_cool"]
+    },
+    "hexColor": {
+      "type": "string",
+      "pattern": "^#[0-9A-F]{6}$"
+    },
+    "colorInfo": {
+      "type": "object",
+      "required": ["hex", "rgb", "lab", "lightness", "chroma", "hue"],
+      "additionalProperties": false,
+      "properties": {
+        "hex": { "$ref": "#/$defs/hexColor" },
+        "rgb": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "integer", "minimum": 0, "maximum": 255 }
+        },
+        "lab": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "number" }
+        },
+        "lightness": { "type": "number", "minimum": 0, "maximum": 100 },
+        "chroma": { "type": "number", "minimum": 0 },
+        "hue": { "type": "number", "minimum": 0, "maximum": 360 }
+      }
+    },
+    "nullableColorInfo": {
+      "anyOf": [
+        { "$ref": "#/$defs/colorInfo" },
+        { "type": "null" }
+      ]
+    },
+    "palette": {
+      "type": "object",
+      "required": ["id", "name", "description", "best", "worst", "lip", "hair"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/season" },
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string", "minLength": 1 },
+        "best": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/hexColor" }
+        },
+        "worst": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": { "$ref": "#/$defs/hexColor" }
+        },
+        "lip": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": { "$ref": "#/$defs/hexColor" }
+        },
+        "hair": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": { "$ref": "#/$defs/hexColor" }
+        }
+      }
+    },
+    "success": {
+      "type": "object",
+      "required": ["ok", "season", "scores", "colors", "features", "palette", "explanation"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": { "const": true },
+        "season": { "$ref": "#/$defs/season" },
+        "scores": {
+          "type": "object",
+          "required": ["spring_warm", "summer_cool", "autumn_warm", "winter_cool"],
+          "additionalProperties": false,
+          "properties": {
+            "spring_warm": { "type": "number", "minimum": 0, "maximum": 1 },
+            "summer_cool": { "type": "number", "minimum": 0, "maximum": 1 },
+            "autumn_warm": { "type": "number", "minimum": 0, "maximum": 1 },
+            "winter_cool": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "colors": {
+          "type": "object",
+          "required": ["skin", "hair", "eyes", "lips"],
+          "additionalProperties": false,
+          "properties": {
+            "skin": { "$ref": "#/$defs/nullableColorInfo" },
+            "hair": { "$ref": "#/$defs/nullableColorInfo" },
+            "eyes": { "$ref": "#/$defs/nullableColorInfo" },
+            "lips": { "$ref": "#/$defs/nullableColorInfo" }
+          }
+        },
+        "features": {
+          "type": "object",
+          "required": ["undertone", "undertone_score", "lightness", "chroma", "contrast"],
+          "additionalProperties": false,
+          "properties": {
+            "undertone": {
+              "anyOf": [
+                { "type": "string", "enum": ["warm", "cool", "neutral"] },
+                { "type": "null" }
+              ]
+            },
+            "undertone_score": { "type": ["number", "null"], "minimum": -1, "maximum": 1 },
+            "lightness": {
+              "anyOf": [
+                { "type": "string", "enum": ["low", "medium", "high"] },
+                { "type": "null" }
+              ]
+            },
+            "chroma": {
+              "anyOf": [
+                { "type": "string", "enum": ["low", "medium", "high"] },
+                { "type": "null" }
+              ]
+            },
+            "contrast": {
+              "anyOf": [
+                { "type": "string", "enum": ["low", "medium", "high"] },
+                { "type": "null" }
+              ]
+            }
+          }
+        },
+        "palette": { "$ref": "#/$defs/palette" },
+        "explanation": { "type": ["string", "null"] }
+      }
+    },
+    "failure": {
+      "type": "object",
+      "required": ["ok", "error", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": { "const": false },
+        "error": {
+          "type": "string",
+          "enum": ["face_not_found", "invalid_image", "internal_error"]
+        },
+        "message": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
