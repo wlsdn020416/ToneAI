@@ -41,6 +41,6 @@ conda run -n toneai --no-capture-output python -m pytest -m slow
 
 - Python 3.11과 conda 환경 `toneai`를 사용합니다. Windows 개발 PC에서는 CPU로 실행합니다.
 - 영상 처리는 MediaPipe, OpenCV, NumPy, scikit-image와 PyTorch·Transformers를 사용합니다.
-- 얼굴 검출과 색 추출의 인터페이스, 예시 JSON, HTTP API, 트랙 담당자와 파일 범위는 [개발 명세](SPEC.md)에 있습니다.
+- 얼굴 검출과 색 추출의 인터페이스, 예시 JSON, HTTP API, 트랙 담당자와 파일 범위는 [개발 명세](spec/README.md)에 있습니다.
 - 실제 사진을 이용한 판정 기준 보정은 [보정 가이드](CALIBRATION.md), HF 토큰과 해설 설정은 [해설 가이드](EXPLANATION.md)에 있습니다.
 - 모델 캐시, Windows 경로, PowerShell 인코딩 등 환경 문제는 [개발 환경 설정 기록](../trouble/004-environment-setup.md)을 참고합니다.

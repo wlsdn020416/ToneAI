@@ -6,7 +6,7 @@
 
 - 각 트랙 도구에 보낼 **작업 프롬프트를 작성**해 사용자에게 준다 (사용자가 복사해 전달).
 - 트랙의 작업 보고를 받으면 **검토 → `main`에 병합 → 테스트 → push** 한다.
-- `docs/SPEC.md`(명세), `README.md`, `AGENTS.md`, `trouble/README.md`(목록)를 관리한다.
+- `docs/spec/`(명세, 장별 파일), `README.md`, `AGENTS.md`, `trouble/README.md`(목록)를 관리한다.
 - 트랙 코드를 직접 구현하지 않는다. 병합 중 생기는 아주 작은 연결 수정(한두 줄)만 예외.
 
 ## 2. 현재 구성
@@ -49,6 +49,7 @@ git push
 - 보고에 적힌 테스트 결과를 직접 재현
 - `trouble/`에 새 문서가 있으면 `trouble/README.md` 목록에 추가하고 "다음 번호" 갱신. 브랜치끼리 번호가 겹치면 파일 이름을 바꿔 조정
 - 형식이 바뀌면 SPEC 먼저 고치고, 영향받는 트랙에 알릴 프롬프트를 쓴다
+- 명세는 `docs/spec/NN-slug.md` 장별 파일이다. 새 확장은 다음 번호 파일을 만들고 `docs/spec/README.md` 확장 명세 표에 추가한다. 장 · 절 번호(예: SPEC 10.2)는 바꾸지 않는다
 
 서버 실행 확인 (필요할 때): `conda run -n toneai python -m uvicorn server:app --port 8000` → http://127.0.0.1:8000 (모델 없이: `$env:TONEAI_MOCK='1'`)
 
@@ -103,7 +104,7 @@ v2 12톤 분류 (SPEC 10장, 통합 브랜치 `feat/v2-12-tone`)
 
 ```
 ToneAI 프로젝트의 트랙 A(분석 엔진 + API 서버)를 맡아줘. 작업 폴더는 ToneAI-core, 브랜치는 feat/core야.
-AGENTS.md, docs/SPEC.md, trouble/ 문서들을 먼저 읽어줘. trouble/001~003은 이 트랙 코드에서 있었던 버그와 결정이야.
+AGENTS.md, docs/spec/, trouble/ 문서들을 먼저 읽어줘. trouble/001~003은 이 트랙 코드에서 있었던 버그와 결정이야.
 먼저 `git merge main`으로 최신 상태를 받아.
 
 이번 작업: 판정 기준값 보정 도구

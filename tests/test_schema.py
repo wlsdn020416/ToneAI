@@ -10,8 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def _spec_section_4_json_blocks():
-    spec = (ROOT / "docs" / "SPEC.md").read_text(encoding="utf-8")
-    section = spec.split("## 4.", 1)[1].split("## 5.", 1)[0]
+    section = (ROOT / "docs" / "spec" / "04-result-json.md").read_text(encoding="utf-8")
     blocks = re.findall(r"```json\s*(.*?)\s*```", section, re.S)
     return [json.loads(block) for block in blocks]
 
