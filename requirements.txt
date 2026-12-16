@@ -1,4 +1,4 @@
-﻿# PyTorch CPU 鍮뚮뱶 (GPU ?놁씠 ?ъ슜 ??
+﻿# PyTorch CPU 빌드 (GPU 없이 사용 시)
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.15.0
 
