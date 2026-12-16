@@ -30,8 +30,15 @@ function show(id) {
   window.scrollTo(0, 0);
 }
 
+function setExplanation(explanation) {
+  const text = typeof explanation === "string" ? explanation.trim() : "";
+  $("#explanation-text").textContent = text;
+  $("#explanation").hidden = text === "";
+}
+
 function clearPhoto() {
   selectedFile = null;
+  setExplanation();
   input.value = "";
   if (photoUrl) URL.revokeObjectURL(photoUrl);
   photoUrl = null;
@@ -109,10 +116,11 @@ function selectColor(button) {
   $("output").textContent = button.title;
 }
 
-function render({ palette, scores, colors, features, white_balance: whiteBalance }) {
+function render({ palette, scores, colors, features, white_balance: whiteBalance, explanation }) {
   $("#season").textContent = palette.name;
   $("#cast-warning").hidden = whiteBalance?.cast_warning !== true;
   $("#description").textContent = palette.description;
+  setExplanation(explanation);
   $("#photo").src = photoUrl;
   for (const id of ["scores", "colors", "features", "palettes"]) {
     $("#" + id).replaceChildren();

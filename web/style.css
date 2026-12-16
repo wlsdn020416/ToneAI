@@ -115,6 +115,13 @@ li::before {
 .dot { width: 26px; height: 26px; border-radius: 50%; }
 #features { display: flex; justify-content: space-around; text-align: center; font-size: 14px; }
 #features b { display: block; }
+#explanation-text {
+  margin: 0;
+  color: #41403b;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 #comparison { position: sticky; top: 0; align-self: start; background: white; text-align: center; padding: 8px 0; }
 #cloth { width: fit-content; margin: auto; border-radius: 14px; overflow: hidden; padding-bottom: 7vh; }
 #photo { display: block; max-width: 100%; max-height: 28vh; }
