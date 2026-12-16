@@ -103,6 +103,67 @@ def test_explanation_requires_both_token_and_model(monkeypatch, env):
     assert "봄 웜" in text
 
 
+def test_explanation_color_names_and_hex_format():
+    import re
+
+    from toneai import explanation
+
+    season, scores, features, palette = _explanation_inputs()
+    text = explanation.local_explanation(season, scores, features, palette)
+    hexes = re.findall(r"\((#[0-9A-F]{6})\)", text)
+
+    assert len(hexes) == 5
+    assert len(set(hexes)) == 5
+    for hex_color in palette["best"][:3] + palette["lip"][:1] + palette["hair"][:1]:
+        assert f"({hex_color})" in text
+    entries = explanation._palette_color_entries(palette)
+    for key in ("best", "lip", "hair"):
+            for entry in entries[key]:
+                assert entry["label"] in text
+                assert any(
+                    entry["name"] == name or entry["name"].endswith(" " + name)
+                    for name in explanation.COLOR_NAMES
+                )
+
+
+def test_explanation_duplicate_color_names_are_distinguished():
+    import re
+
+    from toneai import explanation
+
+    season, scores, features, palette = _explanation_inputs()
+    palette = dict(palette)
+    palette["best"] = ["#FF7F50", "#FF7F51", "#FF7F52"]
+    palette["lip"] = ["#FF7F53"]
+    palette["hair"] = ["#FF7F54"]
+    text = explanation.local_explanation(season, scores, features, palette)
+    hexes = re.findall(r"\((#[0-9A-F]{6})\)", text)
+    entries = explanation._palette_color_entries(palette)
+    names = [
+        entry["name"]
+        for key in ("best", "lip", "hair")
+        for entry in entries[key]
+    ]
+
+    assert len(hexes) == 5
+    assert len(names) == 5
+    assert len(names) == len(set(names))
+    assert len(set(explanation.color_name(h) for h in hexes)) == 1
+
+
+def test_all_palette_colors_have_korean_names():
+    from toneai import explanation
+    from toneai.palette import TONES, get_palette
+
+    assert len(explanation.COLOR_NAMES) >= 30
+    for tone in TONES:
+        palette = get_palette(tone)
+        for key in ("best", "worst", "lip", "hair"):
+            for hex_color in palette[key]:
+                name = explanation.color_name(hex_color)
+                assert name in explanation.COLOR_NAMES
+
+
 def test_explanation_omits_unmeasured_features(monkeypatch):
     from toneai import explanation
 
@@ -392,6 +453,39 @@ def test_palette(client, palette_id):
     assert r.status_code == 200
     assert r.json()["id"] == palette_id
     assert client.get("/api/palettes/nope").status_code == 404
+
+
+def test_cloth_mask_mock(client):
+    import base64
+    import re
+
+    r = client.post("/api/cloth-mask", files={"image": ("a.png", _png(), "image/png")})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is True
+    assert body["width"] == 64
+    assert body["height"] == 64
+    assert body["coverage"] == pytest.approx(0.4, abs=0.05)
+    assert body["mask"].startswith("data:image/png;base64,")
+    encoded = body["mask"].split(",", 1)[1]
+    raw = base64.b64decode(encoded)
+    img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_GRAYSCALE)
+    assert img is not None
+    assert img.shape == (64, 64)
+    assert set(np.unique(img)) <= {0, 255}
+    assert img[0, 0] == 0
+    assert img[-1, 0] == 255
+    assert body["coverage"] == pytest.approx(float((img == 255).mean()), abs=0.002)
+    assert re.fullmatch(r"data:image/png;base64,[A-Za-z0-9+/=]+", body["mask"])
+
+
+def test_cloth_mask_not_image(client):
+    r = client.post(
+        "/api/cloth-mask",
+        files={"image": ("a.txt", io.BytesIO(b"hello"), "text/plain")},
+    )
+    assert r.status_code == 422
+    assert r.json()["error"] == "invalid_image"
 
 
 def test_index(client):

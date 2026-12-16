@@ -40,6 +40,75 @@ TONE_NAMES = {
     "winter_deep": "겨울 쿨 딥",
 }
 
+COLOR_NAMES = {
+    "흰색": "#FFFFFF",
+    "아이보리": "#FFFFF0",
+    "크림": "#FFFDD0",
+    "베이지": "#F5F5DC",
+    "샌드": "#E3D5B8",
+    "카멜": "#C19A6B",
+    "브라운": "#8B5A3C",
+    "다크 브라운": "#4A2C1A",
+    "초콜릿": "#5C3317",
+    "레드": "#FF0000",
+    "딥 레드": "#B00020",
+    "버건디": "#800020",
+    "와인": "#722F37",
+    "브릭": "#B7410E",
+    "테라코타": "#C0654A",
+    "러스트": "#B4532A",
+    "코랄": "#FF7F50",
+    "살구": "#FFB5A0",
+    "살몬": "#FA8072",
+    "피치": "#FFDAB9",
+    "핑크": "#FFC0CB",
+    "코랄 핑크": "#FF8FA3",
+    "핫 핑크": "#FF69B4",
+    "로즈": "#D98695",
+    "더스티 로즈": "#C08090",
+    "마젠타": "#C2185B",
+    "퍼플": "#800080",
+    "플럼": "#8E4585",
+    "라벤더": "#C3B1E1",
+    "라일락": "#D9C7E8",
+    "바이올렛": "#7F00FF",
+    "네이비": "#191970",
+    "로열 블루": "#0047AB",
+    "블루": "#1E90FF",
+    "스카이 블루": "#87CEEB",
+    "베이비 블루": "#A9CCE3",
+    "터쿼이즈": "#40E0D0",
+    "틸": "#008080",
+    "민트": "#98D98E",
+    "그린": "#2E8B57",
+    "에메랄드": "#0B6E4F",
+    "라임": "#ADFF2F",
+    "올리브": "#6B7043",
+    "카키": "#C3B091",
+    "머스터드": "#D4A017",
+    "골드": "#FFD700",
+    "옐로": "#FFE600",
+    "골든 옐로": "#FFD166",
+    "레몬": "#FFF44F",
+    "오렌지": "#FF8C00",
+    "코랄 오렌지": "#FF7F6E",
+    "아쿠아": "#7FE7EC",
+    "블랙": "#000000",
+    "차콜": "#2F3E46",
+    "그레이": "#808080",
+    "라이트 그레이": "#C0C0C0",
+    "실버": "#D3D3D3",
+    "다크 그레이": "#4A4E69",
+    "옐로 그린": "#9ACD32",
+    "청록": "#00CED1",
+    "인디고": "#4B0082",
+    "세이지": "#9CAF88",
+    "모스": "#7D8C5C",
+    "버터": "#FFE9A8",
+    "아프리콧": "#FFB347",
+    "클레이": "#A9744F",
+}
+
 LABEL_SCORE = {"high": 0.6, "medium": 0.0, "low": -0.6}
 UNDERTONE_SCORE = {"warm": 0.6, "cool": -0.6, "neutral": 0.0}
 FEATURE_FORMS = {
@@ -85,6 +154,111 @@ TONE_CLOSE_EPSILON = 1e-9
 DEFAULT_HF_TIMEOUT = 5.0
 
 LIGHTING_GUIDE = "조명 색이 치우쳐 결과가 부정확할 수 있으니 흰 종이를 얼굴 옆에 두고 다시 촬영해 보세요."
+
+
+def _hex_to_lab(hex_color: str) -> tuple[float, float, float]:
+    value = hex_color.lstrip("#")
+    r, g, b = (int(value[i : i + 2], 16) / 255.0 for i in (0, 2, 4))
+
+    def linear(channel: float) -> float:
+        return channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
+
+    r, g, b = linear(r), linear(g), linear(b)
+    x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047
+    y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b
+    z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883
+
+    def f(value_: float) -> float:
+        return value_ ** (1 / 3) if value_ > 0.008856 else 7.787 * value_ + 16 / 116
+
+    fx, fy, fz = f(x), f(y), f(z)
+    return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
+
+
+_COLOR_NAME_LABS = [
+    (name, hex_color, _hex_to_lab(hex_color))
+    for name, hex_color in COLOR_NAMES.items()
+]
+
+
+def _nearest_color_candidates(hex_color: str) -> list[tuple[float, str, str]]:
+    lab = _hex_to_lab(hex_color)
+    candidates = []
+    for name, ref_hex, ref_lab in _COLOR_NAME_LABS:
+        distance = (
+            (lab[0] - ref_lab[0]) ** 2
+            + (lab[1] - ref_lab[1]) ** 2
+            + (lab[2] - ref_lab[2]) ** 2
+        ) ** 0.5
+        candidates.append((distance, name, ref_hex))
+    candidates.sort(key=lambda item: item[0])
+    return candidates
+
+
+def color_name(hex_color: str) -> str:
+    """hex 색에서 Lab ΔE76이 가장 가까운 한국어 색 이름을 고른다."""
+    return _nearest_color_candidates(hex_color)[0][1]
+
+
+def _format_palette_color(hex_color: str, used: dict[str, str]) -> str:
+    h = hex_color.strip().upper()
+    candidates = _nearest_color_candidates(h)
+    pattern = r"^#[0-9A-F]{6}$"
+    if not re.match(pattern, h):
+        return h
+    base = candidates[0][1]
+    name = base
+    if name in used:
+        current_lab = _hex_to_lab(h)
+        previous_lab = _hex_to_lab(used[name])
+        modifiers = (
+            ("밝은 ", "연한 ", "진한 ", "짙은 ")
+            if current_lab[0] >= previous_lab[0]
+            else ("짙은 ", "진한 ", "밝은 ", "연한 ")
+        )
+        for modifier in modifiers:
+            candidate = modifier + base
+            if candidate not in used:
+                name = candidate
+                break
+        if name == base:
+            for _, candidate, _ in candidates[1:]:
+                if candidate not in used:
+                    name = candidate
+                    break
+            else:
+                suffix = 2
+                while f"{base} {suffix}" in used:
+                    suffix += 1
+                name = f"{base} {suffix}"
+    used[name] = h
+    return f"{name}({h})"
+
+
+def _palette_color_entries(
+    palette: dict | None,
+    best_limit: int = 3,
+    lip_limit: int = 1,
+    hair_limit: int = 1,
+) -> dict[str, list[dict[str, str]]]:
+    palette = palette or {}
+    used: dict[str, str] = {}
+    result: dict[str, list[dict[str, str]]] = {}
+    for key, limit in (
+        ("best", best_limit),
+        ("lip", lip_limit),
+        ("hair", hair_limit),
+    ):
+        entries = []
+        for raw in list(palette.get(key) or [])[:limit]:
+            h = str(raw).strip().upper()
+            if not re.match(r"^#[0-9A-F]{6}$", h):
+                continue
+            label = _format_palette_color(h, used)
+            name = label[: -len(f"({h})")]
+            entries.append({"name": name, "hex": h, "label": label})
+        result[key] = entries
+    return result
 
 
 def _season_name(season: str, palette: dict | None) -> str:
@@ -392,17 +566,17 @@ def _palette_sentence(
 ) -> str:
     palette = palette or {}
     name = _tone_name(tone, palette) if tone else _season_name(season, palette)
-    best = list(palette.get("best") or [])
-    lip = list(palette.get("lip") or [])
-    hair = list(palette.get("hair") or [])
+    entries = _palette_color_entries(palette)
 
     parts = []
-    if best:
-        parts.append("베스트 컬러 " + ", ".join(best[:3]))
-    if lip:
-        parts.append(f"립 컬러 {lip[0]}")
-    if hair:
-        parts.append(f"헤어 컬러 {hair[0]}")
+    if entries["best"]:
+        parts.append(
+            "베스트 컬러 " + ", ".join(item["label"] for item in entries["best"])
+        )
+    if entries["lip"]:
+        parts.append(f"립 컬러 {entries['lip'][0]['label']}")
+    if entries["hair"]:
+        parts.append(f"헤어 컬러 {entries['hair'][0]['label']}")
 
     prefix = "참고로 추천 팔레트는" if tentative else "추천 팔레트는"
     if parts:
@@ -501,6 +675,7 @@ def _hf_payload(
     """Hugging Face에 보낼 진단 결과만 추린다. 사진 · 파일명 · 색 픽셀은 넣지 않는다."""
     features = features or {}
     palette = palette or {}
+    formatted = _palette_color_entries(palette, 4, 2, 2)
     payload = {
         "season": season,
         "scores": {str(k): float(v) for k, v in (scores or {}).items()},
@@ -513,9 +688,18 @@ def _hf_payload(
         },
         "palette": {
             "name": palette.get("name"),
-            "best": list(palette.get("best") or [])[:4],
-            "lip": list(palette.get("lip") or [])[:2],
-            "hair": list(palette.get("hair") or [])[:2],
+            "best": [
+                {"name": item["name"], "hex": item["hex"]}
+                for item in formatted["best"]
+            ],
+            "lip": [
+                {"name": item["name"], "hex": item["hex"]}
+                for item in formatted["lip"]
+            ],
+            "hair": [
+                {"name": item["name"], "hex": item["hex"]}
+                for item in formatted["hair"]
+            ],
         },
         "cast_warning": bool(cast_warning),
     }
@@ -541,7 +725,9 @@ def _hf_system_prompt() -> str:
         "측정되지 않은 특징(null)은 언급하지 마세요. "
         "시즌 점수가 비슷하거나 cast_warning이 true이면 단정하지 말고 조명 안내를 포함하세요. "
         "톤 근거(tone_rationale)가 있으면 같은 계절 형제 톤과 비교한 요약을 그대로 따르고, "
-        "경계(boundary.is_close)이면 두 톤을 모두 언급하며 단정하지 마세요."
+        "경계(boundary.is_close)이면 두 톤을 모두 언급하며 단정하지 마세요. "
+        "추천색은 반드시 '한국어 색 이름(#RRGGBB)' 형식으로 표기하고, "
+        "같은 문장에서 다른 색의 이름이 겹치면 밝은·진한·연한·짙은 같은 수식어로 구분하세요."
     )
 
 
