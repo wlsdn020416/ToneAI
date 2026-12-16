@@ -213,7 +213,8 @@ web/
   4. 오류: `ok: false`이면 `message`를 보여주고 업로드 화면으로
 - API 호출은 `app.js` 상단 상수로 전환:
   ```js
-  const USE_MOCK = true;           // true면 mock/result.json 사용
+  // 파일로 직접 열었거나 주소에 ?mock 이 있으면 mock/result.json 사용
+  const USE_MOCK = location.protocol === "file:" || new URLSearchParams(location.search).has("mock");
   const API_BASE = "";             // 같은 서버에서 제공될 때는 빈 문자열
   ```
 - 시즌 표시 이름: `spring_warm` 봄 웜, `summer_cool` 여름 쿨, `autumn_warm` 가을 웜, `winter_cool` 겨울 쿨

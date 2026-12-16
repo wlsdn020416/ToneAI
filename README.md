@@ -90,6 +90,26 @@ ToneAI는 여러 개의 오픈소스 비전 모델과 색채학 기반 분석을
 ```bash
 conda create -n toneai python=3.11 -y
 conda activate toneai
+pip install -r requirements.txt
+```
+
+## 실행
+
+```bash
+# 웹 서비스 (http://127.0.0.1:8000)
+uvicorn server:app
+
+# 모델 없이 고정 결과로 화면만 확인
+TONEAI_MOCK=1 uvicorn server:app      # PowerShell: $env:TONEAI_MOCK=1; uvicorn server:app
+
+# 개발용 Gradio 화면
+python app.py
+
+# 1단계 확인: 부위 마스크와 추출색 시각화 (outputs/step1.png)
+python scripts/demo_step1.py [이미지 경로]
+
+# 테스트
+pytest -m "not slow"
 ```
 
 ---

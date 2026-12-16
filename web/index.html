@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ToneAI | 퍼스널 컬러 진단</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>ToneAI</header>
+  <main>
+    <section id="upload">
+      <div class="fan" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <h1>나의 퍼스널 컬러 찾기</h1>
+      <p>얼굴 사진 한 장으로 나에게 어울리는 색을 찾아보세요.</p>
+      <div class="card">
+        <label id="drop">
+          <input type="file" accept="image/jpeg,image/png" aria-label="얼굴 사진 선택">
+          <img id="preview" alt="선택한 사진" hidden>
+          <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <rect x="4" y="6" width="32" height="28" rx="6"/>
+            <circle cx="14" cy="15" r="3"/>
+            <path d="M5 29l8-8 6 6 9-10 8 8"/>
+          </svg>
+          <strong id="pick">사진 선택하기</strong>
+          <span>또는 이곳에 사진을 끌어다 놓으세요</span>
+          <small>JPG · PNG　최대 10MB</small>
+        </label>
+        <p role="alert" id="error"></p>
+        <button id="start" hidden>진단 시작하기</button>
+        <h2>촬영 가이드</h2>
+        <ul>
+          <li>자연광이 드는 곳에서 정면을 바라봐 주세요.</li>
+          <li>메이크업과 컬러 렌즈는 피해주세요.</li>
+          <li>색 보정을 위해 얼굴 옆에 흰 종이를 함께 찍어주세요.</li>
+          <li>필터나 보정 앱을 사용하지 마세요.</li>
+        </ul>
+      </div>
+    </section>
+    <section id="loading" role="status" hidden>
+      <div class="spinner"></div>
+      <h1>얼굴색을 분석하고 있어요</h1>
+      <p>잠시만 기다려 주세요.</p>
+    </section>
+    <section id="result" hidden>
+      <p>나의 퍼스널 컬러</p>
+      <h1 id="season"></h1>
+      <p id="description"></p>
+      <div class="card grid">
+        <div><h2>시즌별 확률</h2><div id="scores"></div></div>
+        <div><h2>부위별 추출색</h2><div id="colors"></div></div>
+        <div class="wide"><h2>색상 특징</h2><div id="features"></div></div>
+      </div>
+      <div class="card">
+        <h2>가상 드레이핑</h2>
+        <p>팔레트에서 색을 눌러 얼굴빛을 비교해 보세요.</p>
+        <div class="grid">
+          <div id="comparison">
+            <div id="cloth"><img id="photo" alt="드레이핑용 사진"></div>
+            <output></output>
+          </div>
+          <div id="palettes"></div>
+        </div>
+      </div>
+      <p>조명과 카메라 보정에 따라 결과가 달라질 수 있어요.</p>
+      <button id="reset">다시 하기</button>
+    </section>
+  </main>
+</body>
+</html>
