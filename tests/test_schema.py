@@ -19,8 +19,11 @@ def _spec_section_4_json_blocks():
 def test_spec_section_4_examples_pass_schema(validator):
     blocks = _spec_section_4_json_blocks()
     assert len(blocks) >= 2
-    for block in blocks:
-        validator.validate(block)
+    success, failure = blocks[0], blocks[1]
+    assert success["ok"] is True
+    assert failure["ok"] is False
+    validator.validate(success)
+    validator.validate(failure)
 
 
 def test_mock_analyze_passes_schema(validator):
@@ -35,6 +38,38 @@ def test_web_mock_result_passes_schema(validator):
         pytest.skip("web/mock/result.json 이 없습니다.")
     data = json.loads(path.read_text(encoding="utf-8"))
     validator.validate(data)
+
+
+def test_schema_allows_null_features(validator):
+    from app import _mock_analyze
+
+    result = _mock_analyze(None)
+    result["features"] = {
+        "undertone": None,
+        "undertone_score": None,
+        "lightness": None,
+        "chroma": None,
+        "contrast": None,
+    }
+    validator.validate(result)
+
+
+def test_schema_rejects_missing_required_fields(validator):
+    from app import _mock_analyze
+
+    result = _mock_analyze(None)
+    for field in ("ok", "season", "scores", "colors", "features", "palette", "explanation"):
+        missing = deepcopy(result)
+        del missing[field]
+        with pytest.raises(ValidationError):
+            validator.validate(missing)
+
+    failure = {"ok": False, "error": "face_not_found", "message": "실패"}
+    for field in ("ok", "error", "message"):
+        missing_failure = deepcopy(failure)
+        del missing_failure[field]
+        with pytest.raises(ValidationError):
+            validator.validate(missing_failure)
 
 
 def test_schema_rejects_invalid_results(validator):

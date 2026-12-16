@@ -112,11 +112,31 @@
           "required": ["undertone", "undertone_score", "lightness", "chroma", "contrast"],
           "additionalProperties": false,
           "properties": {
-            "undertone": { "type": "string", "enum": ["warm", "cool", "neutral"] },
-            "undertone_score": { "type": "number", "minimum": -1, "maximum": 1 },
-            "lightness": { "type": "string", "enum": ["low", "medium", "high"] },
-            "chroma": { "type": "string", "enum": ["low", "medium", "high"] },
-            "contrast": { "type": "string", "enum": ["low", "medium", "high"] }
+            "undertone": {
+              "anyOf": [
+                { "type": "string", "enum": ["warm", "cool", "neutral"] },
+                { "type": "null" }
+              ]
+            },
+            "undertone_score": { "type": ["number", "null"], "minimum": -1, "maximum": 1 },
+            "lightness": {
+              "anyOf": [
+                { "type": "string", "enum": ["low", "medium", "high"] },
+                { "type": "null" }
+              ]
+            },
+            "chroma": {
+              "anyOf": [
+                { "type": "string", "enum": ["low", "medium", "high"] },
+                { "type": "null" }
+              ]
+            },
+            "contrast": {
+              "anyOf": [
+                { "type": "string", "enum": ["low", "medium", "high"] },
+                { "type": "null" }
+              ]
+            }
           }
         },
         "palette": { "$ref": "#/$defs/palette" },
