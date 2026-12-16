@@ -72,8 +72,11 @@ def test_tone_prototype_explanation_names_tone_and_direction(tone):
     "tone_a,tone_b",
     [
         ("spring_light", "spring_true"),
+        ("spring_bright", "spring_true"),
         ("summer_light", "summer_true"),
+        ("summer_true", "summer_mute"),
         ("autumn_mute", "autumn_true"),
+        ("autumn_true", "autumn_deep"),
         ("winter_true", "winter_bright"),
     ],
 )
