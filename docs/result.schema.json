@@ -44,6 +44,29 @@
         { "type": "null" }
       ]
     },
+    "whiteBalance": {
+      "type": "object",
+      "required": ["method", "gain", "applied", "strength", "estimated_gain", "cast_warning"],
+      "additionalProperties": false,
+      "properties": {
+        "method": { "type": "string", "enum": ["white_patch", "gray_world"] },
+        "gain": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "number" }
+        },
+        "applied": { "type": "boolean" },
+        "strength": { "type": "number" },
+        "estimated_gain": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "number" }
+        },
+        "cast_warning": { "type": "boolean" }
+      }
+    },
     "palette": {
       "type": "object",
       "required": ["id", "name", "description", "best", "worst", "lip", "hair"],
@@ -140,7 +163,8 @@
           }
         },
         "palette": { "$ref": "#/$defs/palette" },
-        "explanation": { "type": ["string", "null"] }
+        "explanation": { "type": ["string", "null"] },
+        "white_balance": { "$ref": "#/$defs/whiteBalance" }
       }
     },
     "failure": {

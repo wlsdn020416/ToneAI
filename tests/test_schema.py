@@ -72,6 +72,38 @@ def test_schema_rejects_missing_required_fields(validator):
             validator.validate(missing_failure)
 
 
+def test_schema_rejects_invalid_white_balance(validator):
+    from app import _mock_analyze
+
+    valid = {
+        "method": "white_patch",
+        "gain": [1.0, 1.0, 1.0],
+        "applied": False,
+        "strength": 0.0,
+        "estimated_gain": [0.878, 0.962, 1.217],
+        "cast_warning": True,
+    }
+    result = _mock_analyze(None)
+    result["white_balance"] = valid
+    validator.validate(result)
+
+    invalid_cases = [
+        {**valid, "method": "manual"},
+        {**valid, "gain": [1.0, 1.0]},
+        {**valid, "gain": ["1.0", 1.0, 1.0]},
+        {**valid, "applied": "false"},
+        {**valid, "strength": "full"},
+        {**valid, "estimated_gain": [1.0, 1.0, 1.0, 1.0]},
+        {**valid, "cast_warning": 1},
+        {k: v for k, v in valid.items() if k != "gain"},
+    ]
+    for bad in invalid_cases:
+        bad_result = deepcopy(result)
+        bad_result["white_balance"] = bad
+        with pytest.raises(ValidationError):
+            validator.validate(bad_result)
+
+
 def test_schema_rejects_invalid_results(validator):
     from app import _mock_analyze
 
