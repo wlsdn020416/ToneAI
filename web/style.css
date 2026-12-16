@@ -50,7 +50,11 @@ p { margin: 0 auto 20px; }
   gap: 6px;
 }
 #drop:hover, #drop:focus-within, #drop.active { background: #f1eef8; border-color: #817199; }
-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+#drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.white-paper { margin-top: 16px; }
+.white-paper label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+#white-paper { margin: 0; width: 18px; height: 18px; flex: none; accent-color: #786885; }
+#white-paper-hint { margin: 4px 0 0 26px; }
 strong, button {
   display: block;
   border: none;
@@ -92,6 +96,16 @@ li::before {
 @keyframes spin { to { transform: rotate(360deg); } }
 #result { max-width: 860px; }
 #season { margin-top: -14px; font-size: 44px; }
+#cast-warning {
+  max-width: 540px;
+  margin: 12px auto 16px;
+  padding: 12px 16px;
+  border: 1px solid #e8cfa3;
+  border-radius: 12px;
+  background: #fff5e3;
+  color: #624316;
+  text-align: left;
+}
 .grid { display: grid; gap: 24px; }
 .wide { grid-column: 1 / -1; border-top: 1px solid #eee; padding-top: 20px; }
 .row { display: flex; align-items: center; gap: 12px; height: 38px; font-size: 14px; }

@@ -29,5 +29,6 @@
     "lip":   ["#FF7F50", "#FA8072", "#E9967A", "#FF6347"],
     "hair":  ["#A0522D", "#CD853F", "#D2691E", "#DEB887"]
   },
-  "explanation": null
+  "explanation": null,
+  "white_balance": {"method": "white_patch", "gain": [1.0, 1.0, 1.0], "applied": false, "strength": 0.0, "estimated_gain": [0.878, 0.962, 1.217], "cast_warning": true}
 }
