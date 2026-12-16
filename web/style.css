@@ -29,6 +29,11 @@ em { color: var(--accent); font-style: normal; }
 h2 { margin-bottom: 16px; font-size: 20px; letter-spacing: -.04em; }
 p, li, #drop { color: var(--muted); font-size: 14px; }
 .caption { font: bold 11px/1.5 Arial, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: var(--accent); }
+#season-name { color: var(--muted); font-size: 15px; margin-bottom: 12px; }
+#tones { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 20px; }
+#tone-scores .row { display: grid; grid-template-columns: 7em 1fr 4em; gap: 6px; }
+#tone-scores .selected { font-weight: 700; color: var(--accent); }
+#tone-scores .row:not(.selected) .track div { opacity: .55; }
 .intro p, #description { font-size: 17px; }
 .intro { margin-bottom: 26px; }
 .fan { display: none; }
