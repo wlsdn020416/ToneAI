@@ -157,6 +157,7 @@ flowchart TD
 | 007 | [로컬 실행기의 포트 선확인과 자식 프로세스 정리](trouble/007-run-local.md) | 설계 결정 | 결정 |
 | 008 | [12톤 계층 판정과 기준점 평균 보존](trouble/008-12-tone-classification.md) | 설계 결정 | 결정 |
 | 009 | [12톤 팔레트를 Lab 통계로 구별되게 정한 기준](trouble/009-palette-12-tone.md) | 설계 결정 | 결정 |
+| 010 | [톤 판정 근거는 형제 톤 비교와 경계 기준값으로 만든다](trouble/010-tone-explanation-rationale.md) | 설계 결정 | 결정 |
 
 [트러블슈팅 기록 작성 규칙과 전체 목록](trouble/README.md)
 
