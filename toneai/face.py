@@ -132,18 +132,13 @@ def _cloth_box(
     """상의 영역을 포함하도록 얼굴 아래쪽으로 넓힌 크롭 (x0, y0, x1, y1)."""
     h, w = shape
     x0, y0 = landmarks.min(axis=0)
-    x1, y1 = landmarks.max(axis=0)
-    bw, bh = x1 - x0, y1 - y0
+    x1 = landmarks[:, 0].max()
     cx = (x0 + x1) / 2
-    left = int(max(0, cx - bw * 1.2))
-    right = int(min(w, cx + bw * 1.2))
+    radius = (x1 - x0) * 2.5
+    left = int(max(0, cx - radius))
+    right = int(min(w, cx + radius))
     top = int(max(0, y0))
-    bottom = int(min(h, y1 + bh * 2.0))
-    if right <= left:
-        right = min(w, left + 1)
-    if bottom <= top:
-        bottom = min(h, top + 1)
-    return left, top, right, bottom
+    return left, top, max(left + 1, right), h
 
 
 def parse_cloth(image_rgb: np.ndarray) -> np.ndarray:
