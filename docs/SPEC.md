@@ -9,8 +9,8 @@
 
 | 트랙 | 담당 | 브랜치 / 작업 폴더 | 소유 파일 |
 |---|---|---|---|
-| 총괄 (오케스트레이션) | Claude Code (Opus) | `main` / `ToneAI/` | `docs/SPEC.md`, `README.md`, `trouble/README.md`, 브랜치 병합 |
-| A. 분석 엔진 + API 서버 | Claude Code (Sonnet) | `feat/core` / `ToneAI-core/` | `toneai/face.py`, `toneai/color.py`, `toneai/classifier.py`, `toneai/pipeline.py`, `toneai/whitebalance.py`, `server.py`, `scripts/`, `tests/test_server.py`, `requirements.txt` |
+| 총괄 (오케스트레이션) | Codex (총괄 세션) | `main` / `ToneAI/` | `docs/SPEC.md`, `docs/HANDOFF.md`, `README.md`, `AGENTS.md`, `trouble/README.md`, 브랜치 병합 |
+| A. 분석 엔진 + API 서버 | OpenCode | `feat/core` / `ToneAI-core/` | `toneai/face.py`, `toneai/color.py`, `toneai/classifier.py`, `toneai/pipeline.py`, `toneai/whitebalance.py`, `server.py`, `scripts/`, `tests/test_server.py`, `requirements.txt` |
 | B. 팔레트 + Gradio + 테스트 | OpenCode | `feat/palette-ui` / `ToneAI-ui/` | `toneai/palette.py`, `app.py`, `tests/` (test_server.py 제외), `docs/result.schema.json` |
 | C. 웹 프론트엔드 | Codex (Astra) | `feat/web` / `ToneAI-web/` | `web/` 폴더 전체 |
 

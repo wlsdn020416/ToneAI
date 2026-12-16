@@ -183,7 +183,7 @@ ToneAI/
 
 | 역할 | 도구 |
 |---|---|
-| 총괄 (명세, 검토, 병합) | Claude Code (Opus) |
-| 분석 엔진 + API 서버 | Claude Code (Sonnet) |
+| 총괄 (명세, 검토, 병합) | Codex (총괄 세션) |
+| 분석 엔진 + API 서버 | OpenCode |
 | 팔레트 + Gradio + 테스트 | OpenCode |
 | 웹 프론트엔드 | Codex |
