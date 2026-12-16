@@ -8,6 +8,7 @@ opencv-python==5.1.0.95
 scikit-image==0.26.0
 scikit-learn==1.9.1
 gradio==6.33.1
+python-dotenv==1.2.4
 
 # 테스트
 pytest

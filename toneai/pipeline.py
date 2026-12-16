@@ -10,6 +10,7 @@ import numpy as np
 
 from .classifier import classify
 from .color import extract_colors
+from .explanation import generate_explanation
 from .face import parse_face
 from .palette import get_palette
 from .whitebalance import correct_white_balance
@@ -103,6 +104,17 @@ def analyze(image_rgb: np.ndarray, white_paper: bool = False) -> dict:
     stage = time.perf_counter()
     result = classify(colors)
     logger.debug("timing stage=classify elapsed=%.3fs", time.perf_counter() - stage)
+
+    stage = time.perf_counter()
+    palette = get_palette(result["season"])
+    explanation = generate_explanation(
+        result["season"],
+        result["scores"],
+        result["features"],
+        palette,
+        bool(wb.get("cast_warning")),
+    )
+    logger.debug("timing stage=explanation elapsed=%.3fs", time.perf_counter() - stage)
     logger.debug("timing stage=total elapsed=%.3fs", time.perf_counter() - started)
     return {
         "ok": True,
@@ -110,7 +122,7 @@ def analyze(image_rgb: np.ndarray, white_paper: bool = False) -> dict:
         "scores": result["scores"],
         "colors": colors,
         "features": result["features"],
-        "palette": get_palette(result["season"]),
-        "explanation": None,
+        "palette": palette,
+        "explanation": explanation,
         "white_balance": wb,
     }
