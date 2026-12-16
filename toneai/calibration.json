@@ -1,0 +1,18 @@
+{
+  "SKIN_HUE": [57.0, 7.0],
+  "SKIN_B": [16.0, 4.0],
+  "LIP_HUE": [25.0, 8.0],
+  "HAIR_HUE": [60.0, 12.0],
+  "SKIN_L": [66.0, 8.0],
+  "SKIN_C": [18.0, 4.0],
+  "LIP_C": [30.0, 8.0],
+  "CONTRAST": [42.0, 10.0],
+  "PROTOTYPES": {
+    "spring_warm": {"undertone": 1.0, "lightness": 0.6, "chroma": 0.6, "contrast": 0.0},
+    "summer_cool": {"undertone": -1.0, "lightness": 0.6, "chroma": -0.6, "contrast": -0.6},
+    "autumn_warm": {"undertone": 1.0, "lightness": -0.6, "chroma": -0.6, "contrast": 0.0},
+    "winter_cool": {"undertone": -1.0, "lightness": -0.2, "chroma": 0.8, "contrast": 0.8}
+  },
+  "WEIGHTS": {"undertone": 2.0, "lightness": 1.0, "chroma": 1.0, "contrast": 0.8},
+  "TEMPERATURE": 0.6
+}

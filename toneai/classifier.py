@@ -9,39 +9,132 @@
 각 시즌은 특징 공간의 기준점(prototype)을 가지며,
 기준점과의 가중 거리를 softmax로 바꿔 시즌 확률을 만든다.
 
-기준값(CENTER, SCALE)은 초기 추정치이며 실제 사진으로 보정이 필요하다.
+기준값은 toneai/calibration.json에서 읽는다. 파일이 없으면 코드의 기본값을 쓴다.
 """
 
 from __future__ import annotations
 
+import copy
+import json
 import math
+from pathlib import Path
 
 SEASONS = ["spring_warm", "summer_cool", "autumn_warm", "winter_cool"]
 FEATURES = ["undertone", "lightness", "chroma", "contrast"]
 
-# 시즌 기준점: (undertone, lightness, chroma, contrast)
-PROTOTYPES = {
-    "spring_warm": {"undertone": 1.0, "lightness": 0.6, "chroma": 0.6, "contrast": 0.0},
-    "summer_cool": {"undertone": -1.0, "lightness": 0.6, "chroma": -0.6, "contrast": -0.6},
-    "autumn_warm": {"undertone": 1.0, "lightness": -0.6, "chroma": -0.6, "contrast": 0.0},
-    "winter_cool": {"undertone": -1.0, "lightness": -0.2, "chroma": 0.8, "contrast": 0.8},
+CALIBRATION_PATH = Path(__file__).with_name("calibration.json")
+
+REF_KEYS = (
+    "SKIN_HUE",
+    "SKIN_B",
+    "LIP_HUE",
+    "HAIR_HUE",
+    "SKIN_L",
+    "SKIN_C",
+    "LIP_C",
+    "CONTRAST",
+)
+
+_DEFAULT_CALIBRATION = {
+    "SKIN_HUE": (57.0, 7.0),
+    "SKIN_B": (16.0, 4.0),
+    "LIP_HUE": (25.0, 8.0),
+    "HAIR_HUE": (60.0, 12.0),
+    "SKIN_L": (66.0, 8.0),
+    "SKIN_C": (18.0, 4.0),
+    "LIP_C": (30.0, 8.0),
+    "CONTRAST": (42.0, 10.0),
+    "PROTOTYPES": {
+        "spring_warm": {"undertone": 1.0, "lightness": 0.6, "chroma": 0.6, "contrast": 0.0},
+        "summer_cool": {"undertone": -1.0, "lightness": 0.6, "chroma": -0.6, "contrast": -0.6},
+        "autumn_warm": {"undertone": 1.0, "lightness": -0.6, "chroma": -0.6, "contrast": 0.0},
+        "winter_cool": {"undertone": -1.0, "lightness": -0.2, "chroma": 0.8, "contrast": 0.8},
+    },
+    "WEIGHTS": {"undertone": 2.0, "lightness": 1.0, "chroma": 1.0, "contrast": 0.8},
+    "TEMPERATURE": 0.6,
 }
 
+
+def default_calibration() -> dict:
+    return copy.deepcopy(_DEFAULT_CALIBRATION)
+
+
+def normalize_calibration(raw: dict) -> dict:
+    """빠진 항목은 기본값으로 채우고 숫자 · 구조를 검사한다."""
+    cal = default_calibration()
+    if not isinstance(raw, dict):
+        raise ValueError("calibration 설정은 JSON 객체여야 합니다.")
+
+    for key in REF_KEYS:
+        if key in raw:
+            value = raw[key]
+            if not isinstance(value, (list, tuple)) or len(value) != 2:
+                raise ValueError(f"{key}는 [center, scale] 두 숫자여야 합니다.")
+            center, scale = float(value[0]), float(value[1])
+            if scale <= 0:
+                raise ValueError(f"{key}의 scale은 0보다 커야 합니다.")
+            cal[key] = (center, scale)
+
+    if "PROTOTYPES" in raw:
+        for season in SEASONS:
+            values = raw["PROTOTYPES"].get(season) if isinstance(raw["PROTOTYPES"], dict) else None
+            if not isinstance(values, dict):
+                continue
+            for feature in FEATURES:
+                if feature in values:
+                    cal["PROTOTYPES"][season][feature] = float(values[feature])
+
+    if "WEIGHTS" in raw and isinstance(raw["WEIGHTS"], dict):
+        for feature in FEATURES:
+            if feature in raw["WEIGHTS"]:
+                weight = float(raw["WEIGHTS"][feature])
+                if weight < 0:
+                    raise ValueError(f"WEIGHTS[{feature}]는 0 이상이어야 합니다.")
+                cal["WEIGHTS"][feature] = weight
+
+    if "TEMPERATURE" in raw:
+        temperature = float(raw["TEMPERATURE"])
+        if temperature <= 0:
+            raise ValueError("TEMPERATURE는 0보다 커야 합니다.")
+        cal["TEMPERATURE"] = temperature
+
+    return cal
+
+
+def load_calibration(path: str | Path | None = None) -> dict:
+    """calibration.json을 읽는다. 파일이 없으면 코드의 기본값을 반환한다."""
+    path = Path(path) if path is not None else CALIBRATION_PATH
+    if not path.exists():
+        return default_calibration()
+    with path.open("r", encoding="utf-8") as f:
+        raw = json.load(f)
+    return normalize_calibration(raw)
+
+
+_LOADED_CALIBRATION = load_calibration()
+
+# 시즌 기준점: (undertone, lightness, chroma, contrast)
+PROTOTYPES = _LOADED_CALIBRATION["PROTOTYPES"]
+
 # 특징별 중요도: 웜/쿨 구분이 가장 중요하다
-WEIGHTS = {"undertone": 2.0, "lightness": 1.0, "chroma": 1.0, "contrast": 0.8}
+WEIGHTS = _LOADED_CALIBRATION["WEIGHTS"]
 
 # softmax 온도: 작을수록 1위 확률이 커진다
-TEMPERATURE = 0.6
+TEMPERATURE = _LOADED_CALIBRATION["TEMPERATURE"]
 
 # 측정값 → 점수 변환 기준 (center, scale): score = tanh((value - center) / scale)
-SKIN_HUE = (57.0, 7.0)       # 피부 색상각(도). 높을수록 노란 기 → 웜
-SKIN_B = (16.0, 4.0)         # 피부 b*. 높을수록 노란 기 → 웜
-LIP_HUE = (25.0, 8.0)        # 입술 색상각. 높을수록 코랄 → 웜, 낮을수록 핑크 → 쿨
-HAIR_HUE = (60.0, 12.0)      # 머리카락 색상각. 골드 · 레드브라운 → 웜
-SKIN_L = (66.0, 8.0)         # 피부 명도
-SKIN_C = (18.0, 4.0)         # 피부 채도
-LIP_C = (30.0, 8.0)          # 입술 채도
-CONTRAST = (42.0, 10.0)      # 피부와 머리 · 눈의 평균 명도 차
+SKIN_HUE = _LOADED_CALIBRATION["SKIN_HUE"]       # 피부 색상각(도). 높을수록 노란 기 → 웜
+SKIN_B = _LOADED_CALIBRATION["SKIN_B"]           # 피부 b*. 높을수록 노란 기 → 웜
+LIP_HUE = _LOADED_CALIBRATION["LIP_HUE"]         # 입술 색상각. 높을수록 코랄 → 웜, 낮을수록 핑크 → 쿨
+HAIR_HUE = _LOADED_CALIBRATION["HAIR_HUE"]       # 머리카락 색상각. 골드 · 레드브라운 → 웜
+SKIN_L = _LOADED_CALIBRATION["SKIN_L"]           # 피부 명도
+SKIN_C = _LOADED_CALIBRATION["SKIN_C"]           # 피부 채도
+LIP_C = _LOADED_CALIBRATION["LIP_C"]             # 입술 채도
+CONTRAST = _LOADED_CALIBRATION["CONTRAST"]       # 피부와 머리 · 눈의 평균 명도 차
+
+
+def _resolve(calibration: dict | None) -> dict:
+    return _LOADED_CALIBRATION if calibration is None else calibration
 
 
 def _t(value: float, ref: tuple[float, float]) -> float:
@@ -62,32 +155,36 @@ def _weighted(parts: list[tuple[float, float]]) -> float | None:
     return sum(s * w for s, w in parts) / total
 
 
-def compute_features(colors: dict) -> dict[str, float | None]:
+def compute_features(colors: dict, calibration: dict | None = None) -> dict[str, float | None]:
     """부위별 색에서 특징 점수(-1 ~ +1)를 계산한다. 계산할 수 없으면 None."""
+    cal = _resolve(calibration)
     skin, hair, eyes, lips = (colors.get(k) for k in ("skin", "hair", "eyes", "lips"))
 
     undertone_parts = []
     if skin:
-        skin_u = 0.6 * _t(_hue(skin["hue"]), SKIN_HUE) + 0.4 * _t(skin["lab"][2], SKIN_B)
+        skin_u = (
+            0.6 * _t(_hue(skin["hue"]), cal["SKIN_HUE"])
+            + 0.4 * _t(skin["lab"][2], cal["SKIN_B"])
+        )
         undertone_parts.append((skin_u, 0.65))
     if lips:
-        undertone_parts.append((_t(_hue(lips["hue"]), LIP_HUE), 0.20))
+        undertone_parts.append((_t(_hue(lips["hue"]), cal["LIP_HUE"]), 0.20))
     if hair and hair["chroma"] > 6:  # 무채색에 가까운 검은 머리는 색상각이 의미 없음
-        undertone_parts.append((_t(_hue(hair["hue"]), HAIR_HUE), 0.15))
+        undertone_parts.append((_t(_hue(hair["hue"]), cal["HAIR_HUE"]), 0.15))
 
-    lightness = _t(skin["lightness"], SKIN_L) if skin else None
+    lightness = _t(skin["lightness"], cal["SKIN_L"]) if skin else None
 
     chroma_parts = []
     if skin:
-        chroma_parts.append((_t(skin["chroma"], SKIN_C), 0.7))
+        chroma_parts.append((_t(skin["chroma"], cal["SKIN_C"]), 0.7))
     if lips:
-        chroma_parts.append((_t(lips["chroma"], LIP_C), 0.3))
+        chroma_parts.append((_t(lips["chroma"], cal["LIP_C"]), 0.3))
 
     contrast = None
     if skin:
         diffs = [abs(skin["lightness"] - p["lightness"]) for p in (hair, eyes) if p]
         if diffs:
-            contrast = _t(sum(diffs) / len(diffs), CONTRAST)
+            contrast = _t(sum(diffs) / len(diffs), cal["CONTRAST"])
 
     return {
         "undertone": _weighted(undertone_parts),
@@ -97,17 +194,25 @@ def compute_features(colors: dict) -> dict[str, float | None]:
     }
 
 
-def season_scores(features: dict[str, float | None]) -> dict[str, float]:
+def season_scores(features: dict[str, float | None], calibration: dict | None = None) -> dict[str, float]:
     """특징 점수로 시즌 확률(합계 1)을 계산한다. 없는 특징은 제외한다."""
     available = [f for f in FEATURES if features.get(f) is not None]
     if not available:
         return {s: 1 / len(SEASONS) for s in SEASONS}
 
-    total_w = sum(WEIGHTS[f] for f in available)
+    cal = _resolve(calibration)
+    weights = cal["WEIGHTS"]
+    prototypes = cal["PROTOTYPES"]
+    temperature = cal["TEMPERATURE"]
+
+    total_w = sum(weights[f] for f in available)
+    if total_w == 0:
+        return {s: 1 / len(SEASONS) for s in SEASONS}
+
     logits = {}
-    for season, proto in PROTOTYPES.items():
-        dist = sum(WEIGHTS[f] * (features[f] - proto[f]) ** 2 for f in available) / total_w
-        logits[season] = -dist / TEMPERATURE
+    for season, proto in prototypes.items():
+        dist = sum(weights[f] * (features[f] - proto[f]) ** 2 for f in available) / total_w
+        logits[season] = -dist / temperature
 
     m = max(logits.values())
     exp = {s: math.exp(v - m) for s, v in logits.items()}
@@ -135,10 +240,11 @@ def _undertone_label(score: float | None) -> str | None:
     return "neutral"
 
 
-def classify(colors: dict) -> dict:
+def classify(colors: dict, calibration: dict | None = None) -> dict:
     """SPEC 3.3: {"season", "scores", "features"} 반환. scores 합계 1."""
-    feats = compute_features(colors)
-    scores = season_scores(feats)
+    cal = _resolve(calibration)
+    feats = compute_features(colors, cal)
+    scores = season_scores(feats, cal)
 
     # 반올림 후에도 합계가 정확히 1이 되도록 1위에 오차를 몰아준다
     rounded = {s: round(v, 3) for s, v in scores.items()}
