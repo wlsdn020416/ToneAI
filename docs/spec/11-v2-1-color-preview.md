@@ -1,6 +1,8 @@
 # 11. v2.1: 해설 색 이름 표시와 상의 색 미리보기 (`feat/v2-color-preview`)
 
-결과 JSON([4장](04-result-json.md) · [10.4](10-v2-12-tone.md)) 형식은 바꾸지 않는다. API를 하나 추가한다(11.3). 통합 브랜치는 `feat/v2-color-preview`이다. 각 트랙은 작업 시작 전 `git merge feat/v2-color-preview`를 실행하고, 총괄은 트랙 브랜치를 이 브랜치에 병합한 뒤 테스트가 통과하면 `main`에 병합한다. 소유 파일은 [1장](01-tracks.md)을 따른다.
+결과 JSON([4장](04-result-json.md) · [10.4](10-v2-12-tone.md)) 형식은 바꾸지 않는다. API를 하나 추가한다(11.3). 통합 브랜치는 `feat/v2-color-preview`이다. 각 트랙은 작업 시작 전 `git merge feat/v2-color-preview`를 실행하고, 총괄은 트랙 브랜치를 이 브랜치에 병합한 뒤 테스트가 통과하면 `main`에 병합한다. 소유 파일은 [1장](01-tracks.md)을 따르되, 이번 회차는 다음 예외를 둔다.
+- 트랙 A: 11.1만 담당 (`toneai/explanation.py`, 해설 테스트). `toneai/face.py`, `server.py`, `tests/test_server.py`는 이번에 수정하지 않는다.
+- 트랙 C: 11.2 · 11.4(`web/`)와 함께 11.3을 담당한다. 이번에 한해 `toneai/face.py`(`parse_cloth` 추가만, `parse_face` 변경 금지), `server.py`(`/api/cloth-mask` 추가만), `tests/test_server.py`(옷 영역 테스트 추가만), `tests/test_cloth.py`(새 파일)를 수정할 수 있다.
 
 ## 11.1 해설의 색 표기 (`explanation.py`, 트랙 A)
 
