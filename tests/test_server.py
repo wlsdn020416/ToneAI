@@ -455,6 +455,39 @@ def test_palette(client, palette_id):
     assert client.get("/api/palettes/nope").status_code == 404
 
 
+def test_cloth_mask_mock(client):
+    import base64
+    import re
+
+    r = client.post("/api/cloth-mask", files={"image": ("a.png", _png(), "image/png")})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is True
+    assert body["width"] == 64
+    assert body["height"] == 64
+    assert body["coverage"] == pytest.approx(0.4, abs=0.05)
+    assert body["mask"].startswith("data:image/png;base64,")
+    encoded = body["mask"].split(",", 1)[1]
+    raw = base64.b64decode(encoded)
+    img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_GRAYSCALE)
+    assert img is not None
+    assert img.shape == (64, 64)
+    assert set(np.unique(img)) <= {0, 255}
+    assert img[0, 0] == 0
+    assert img[-1, 0] == 255
+    assert body["coverage"] == pytest.approx(float((img == 255).mean()), abs=0.002)
+    assert re.fullmatch(r"data:image/png;base64,[A-Za-z0-9+/=]+", body["mask"])
+
+
+def test_cloth_mask_not_image(client):
+    r = client.post(
+        "/api/cloth-mask",
+        files={"image": ("a.txt", io.BytesIO(b"hello"), "text/plain")},
+    )
+    assert r.status_code == 422
+    assert r.json()["error"] == "invalid_image"
+
+
 def test_index(client):
     r = client.get("/")
     assert r.status_code == 200

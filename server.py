@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -47,10 +48,11 @@ STATUS = {"face_not_found": 422, "invalid_image": 422, "internal_error": 500}
 
 USE_MOCK = os.environ.get("TONEAI_MOCK") == "1"
 _analyze = None
+_parse_cloth = None
 FaceNotFoundError: type[Exception] = type("FaceNotFoundError", (Exception,), {})
 if not USE_MOCK:
     try:
-        from toneai.face import FaceNotFoundError  # noqa: F811
+        from toneai.face import FaceNotFoundError, parse_cloth as _parse_cloth  # noqa: F811
         from toneai.pipeline import analyze as _analyze
     except ImportError as exc:  # 분석 모듈을 쓸 수 없으면 mock으로 동작
         log.warning("pipeline unavailable, falling back to mock: %s", exc)
@@ -100,6 +102,51 @@ def _mock_result() -> dict:
     return json.loads(MOCK_PATH.read_text(encoding="utf-8"))
 
 
+def _resize_mask_image(image: np.ndarray) -> np.ndarray:
+    h, w = image.shape[:2]
+    scale = 1024 / max(h, w)
+    if scale >= 1:
+        return image
+    new_w = max(1, int(round(w * scale)))
+    new_h = max(1, int(round(h * scale)))
+    return cv2.resize(image, (new_w, new_h), interpolation=cv2.INTER_AREA)
+
+
+def _mask_response(mask: np.ndarray) -> dict:
+    h, w = mask.shape[:2]
+    coverage = round(float(mask.mean()), 3)
+    if coverage < 0.02:
+        return {
+            "ok": True,
+            "width": int(w),
+            "height": int(h),
+            "coverage": coverage,
+            "mask": None,
+        }
+    image = (mask.astype(np.uint8) * 255)
+    ok, encoded = cv2.imencode(".png", image)
+    data_url = (
+        "data:image/png;base64,"
+        + base64.b64encode(encoded.tobytes()).decode("ascii")
+        if ok
+        else None
+    )
+    return {
+        "ok": True,
+        "width": int(w),
+        "height": int(h),
+        "coverage": coverage,
+        "mask": data_url,
+    }
+
+
+def _mock_cloth_mask(image: np.ndarray) -> np.ndarray:
+    h, w = image.shape[:2]
+    mask = np.zeros((h, w), dtype=bool)
+    mask[int(round(h * 0.6)) :, :] = True
+    return mask
+
+
 @app.get("/api/health")
 def health() -> dict:
     return {"ok": True, "mock": USE_MOCK}
@@ -123,6 +170,29 @@ def analyze(image: UploadFile = File(...), white_paper: bool = Form(False)):
         return _error("face_not_found")
     except Exception:
         log.exception("analysis failed")
+        return _error("internal_error")
+
+
+@app.post("/api/cloth-mask")
+def cloth_mask(image: UploadFile = File(...)):
+    data = image.file.read(MAX_BYTES + 1)
+    if not data or len(data) > MAX_BYTES:
+        return _error("invalid_image")
+    rgb = _decode(data)
+    if rgb is None:
+        return _error("invalid_image")
+
+    resized = _resize_mask_image(rgb)
+    if USE_MOCK:
+        return _mask_response(_mock_cloth_mask(resized))
+    try:
+        with _lock:
+            mask = _parse_cloth(resized)
+        return _mask_response(mask)
+    except FaceNotFoundError:
+        return _error("face_not_found")
+    except Exception:
+        log.exception("cloth mask failed")
         return _error("internal_error")
 
 

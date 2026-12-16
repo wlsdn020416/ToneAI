@@ -126,6 +126,45 @@ def _erode(mask: np.ndarray, px: int) -> np.ndarray:
     return cv2.erode(mask.astype(np.uint8), kernel).astype(bool)
 
 
+def _cloth_box(
+    landmarks: np.ndarray, shape: tuple[int, int]
+) -> tuple[int, int, int, int]:
+    """상의 영역을 포함하도록 얼굴 아래쪽으로 넓힌 크롭 (x0, y0, x1, y1)."""
+    h, w = shape
+    x0, y0 = landmarks.min(axis=0)
+    x1, y1 = landmarks.max(axis=0)
+    bw, bh = x1 - x0, y1 - y0
+    cx = (x0 + x1) / 2
+    left = int(max(0, cx - bw * 1.2))
+    right = int(min(w, cx + bw * 1.2))
+    top = int(max(0, y0))
+    bottom = int(min(h, y1 + bh * 2.0))
+    if right <= left:
+        right = min(w, left + 1)
+    if bottom <= top:
+        bottom = min(h, top + 1)
+    return left, top, right, bottom
+
+
+def parse_cloth(image_rgb: np.ndarray) -> np.ndarray:
+    """얼굴 아래쪽 상의 영역 마스크 (H, W) bool을 반환한다."""
+    h, w = image_rgb.shape[:2]
+    landmarks = detect_landmarks(image_rgb)
+    x0, y0, x1, y1 = _cloth_box(landmarks, (h, w))
+    labels = segment(image_rgb[y0:y1, x0:x1])
+    cloth = (labels == 18).astype(np.uint8)
+
+    size = max(cloth.shape[:2])
+    k = max(3, (size // 80) | 1)
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+    cloth = cv2.morphologyEx(cloth, cv2.MORPH_CLOSE, kernel)
+    cloth = cv2.morphologyEx(cloth, cv2.MORPH_OPEN, kernel)
+
+    full = np.zeros((h, w), dtype=bool)
+    full[y0:y1, x0:x1] = cloth.astype(bool)
+    return full
+
+
 def parse_face(image_rgb: np.ndarray) -> dict[str, np.ndarray]:
     """부위별 마스크를 반환한다.
 
