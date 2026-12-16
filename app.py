@@ -40,7 +40,7 @@ PALETTE_SECTIONS = [
 ]
 
 
-def _mock_analyze(image) -> dict:
+def _mock_analyze(image, white_paper: bool = False) -> dict:
     """임시 더미 분석 결과. 추후 toneai.pipeline.analyze로 교체."""
     scores = {
         "spring_warm": 0.58,
@@ -49,6 +49,25 @@ def _mock_analyze(image) -> dict:
         "winter_cool": 0.05,
     }
     season = "spring_warm"
+    estimated_gain = [0.878, 0.962, 1.217]
+    if white_paper:
+        white_balance = {
+            "method": "white_patch",
+            "gain": list(estimated_gain),
+            "applied": True,
+            "strength": 1.0,
+            "estimated_gain": list(estimated_gain),
+            "cast_warning": False,
+        }
+    else:
+        white_balance = {
+            "method": "white_patch",
+            "gain": [1.0, 1.0, 1.0],
+            "applied": False,
+            "strength": 0.0,
+            "estimated_gain": list(estimated_gain),
+            "cast_warning": True,
+        }
     return {
         "ok": True,
         "season": season,
@@ -96,6 +115,7 @@ def _mock_analyze(image) -> dict:
         },
         "palette": get_palette(season),
         "explanation": None,
+        "white_balance": white_balance,
     }
 
 
@@ -184,6 +204,35 @@ def _render_scores(scores: dict, season: str) -> str:
     return "".join(rows)
 
 
+def _white_balance_warning(white_balance) -> str:
+    if isinstance(white_balance, dict) and white_balance.get("cast_warning") is True:
+        return (
+            '<p class="wb-warning">'
+            "조명 색이 치우쳐 결과가 부정확할 수 있습니다. "
+            "흰 종이를 얼굴 옆에 두고 다시 촬영해 보세요."
+            "</p>"
+        )
+    return ""
+
+
+def _render_white_balance(white_balance) -> str:
+    if not isinstance(white_balance, dict):
+        return ""
+    applied = "적용" if white_balance.get("applied") else "미적용"
+    gain_text = "-"
+    gain = white_balance.get("gain")
+    if isinstance(gain, (list, tuple)) and len(gain) == 3:
+        try:
+            gain_text = ", ".join(f"{float(value):.3f}" for value in gain)
+        except (TypeError, ValueError):
+            gain_text = "-"
+    return (
+        '<div class="wb-info">'
+        f"화이트밸런스 보정 여부: {applied} / RGB 배율: {gain_text}"
+        "</div>"
+    )
+
+
 def _style() -> str:
     return """
   <style>
@@ -215,6 +264,8 @@ def _style() -> str:
     .result .swatch-grid { display: flex; flex-wrap: wrap; gap: 10px; }
     .result .error-box { border: 1px solid #ff8182; background: #ffebe9; border-radius: 8px; padding: 16px; color: #82071e; }
     .result .error-box p { margin: 6px 0 0; }
+    .result .wb-warning { margin: 8px 0 0; padding: 8px 12px; border: 1px solid #d4a72c; border-radius: 6px; background: #fff8c5; color: #7d4e00; font-size: 13px; }
+    .result .wb-info { margin-top: 16px; padding-top: 10px; border-top: 1px solid #eaeef2; font-size: 12px; color: #8c959f; }
   </style>
 """
 
@@ -236,6 +287,7 @@ def render_result(result: dict) -> str:
     colors = result.get("colors") or {}
     features = result.get("features") or {}
     scores = result.get("scores") or {}
+    white_balance = result.get("white_balance")
 
     palette_sections = []
     for key, title in PALETTE_SECTIONS:
@@ -252,6 +304,7 @@ def render_result(result: dict) -> str:
   {_style()}
   <div class="block">
     <h3>진단 결과: {season_name}</h3>
+    {_white_balance_warning(white_balance)}
     <p class="desc">{description}</p>
   </div>
   <div class="block">
@@ -270,15 +323,16 @@ def render_result(result: dict) -> str:
     <h4>추천 팔레트</h4>
     {''.join(palette_sections)}
   </div>
+  {_render_white_balance(white_balance)}
 </div>
 """
 
 
-def diagnose(image) -> str:
+def diagnose(image, white_paper=False) -> str:
     if image is None:
         return "<p>사진을 업로드한 뒤 진단하기 버튼을 눌러 주세요.</p>"
     try:
-        result = analyze(image)
+        result = analyze(image, white_paper=bool(white_paper))
     except FaceNotFoundError as exc:
         result = {
             "ok": False,
@@ -299,11 +353,19 @@ with gr.Blocks(title="ToneAI") as demo:
     with gr.Row():
         with gr.Column(scale=1):
             image_input = gr.Image(type="numpy", label="얼굴 사진", sources=["upload", "webcam"])
+            white_paper_input = gr.Checkbox(
+                label="흰 종이를 얼굴 옆에 함께 찍었어요",
+                value=False,
+            )
             analyze_button = gr.Button("진단하기", variant="primary")
         with gr.Column(scale=2):
             result_output = gr.HTML("<p>사진을 업로드한 뒤 진단하기 버튼을 눌러 주세요.</p>")
 
-    analyze_button.click(fn=diagnose, inputs=image_input, outputs=result_output)
+    analyze_button.click(
+        fn=diagnose,
+        inputs=[image_input, white_paper_input],
+        outputs=result_output,
+    )
 
 
 if __name__ == "__main__":
