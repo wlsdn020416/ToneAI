@@ -103,6 +103,67 @@ def test_explanation_requires_both_token_and_model(monkeypatch, env):
     assert "봄 웜" in text
 
 
+def test_explanation_color_names_and_hex_format():
+    import re
+
+    from toneai import explanation
+
+    season, scores, features, palette = _explanation_inputs()
+    text = explanation.local_explanation(season, scores, features, palette)
+    hexes = re.findall(r"\((#[0-9A-F]{6})\)", text)
+
+    assert len(hexes) == 5
+    assert len(set(hexes)) == 5
+    for hex_color in palette["best"][:3] + palette["lip"][:1] + palette["hair"][:1]:
+        assert f"({hex_color})" in text
+    entries = explanation._palette_color_entries(palette)
+    for key in ("best", "lip", "hair"):
+            for entry in entries[key]:
+                assert entry["label"] in text
+                assert any(
+                    entry["name"] == name or entry["name"].endswith(" " + name)
+                    for name in explanation.COLOR_NAMES
+                )
+
+
+def test_explanation_duplicate_color_names_are_distinguished():
+    import re
+
+    from toneai import explanation
+
+    season, scores, features, palette = _explanation_inputs()
+    palette = dict(palette)
+    palette["best"] = ["#FF7F50", "#FF7F51", "#FF7F52"]
+    palette["lip"] = ["#FF7F53"]
+    palette["hair"] = ["#FF7F54"]
+    text = explanation.local_explanation(season, scores, features, palette)
+    hexes = re.findall(r"\((#[0-9A-F]{6})\)", text)
+    entries = explanation._palette_color_entries(palette)
+    names = [
+        entry["name"]
+        for key in ("best", "lip", "hair")
+        for entry in entries[key]
+    ]
+
+    assert len(hexes) == 5
+    assert len(names) == 5
+    assert len(names) == len(set(names))
+    assert len(set(explanation.color_name(h) for h in hexes)) == 1
+
+
+def test_all_palette_colors_have_korean_names():
+    from toneai import explanation
+    from toneai.palette import TONES, get_palette
+
+    assert len(explanation.COLOR_NAMES) >= 30
+    for tone in TONES:
+        palette = get_palette(tone)
+        for key in ("best", "worst", "lip", "hair"):
+            for hex_color in palette[key]:
+                name = explanation.color_name(hex_color)
+                assert name in explanation.COLOR_NAMES
+
+
 def test_explanation_omits_unmeasured_features(monkeypatch):
     from toneai import explanation
 
