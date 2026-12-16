@@ -23,6 +23,36 @@ SEASON_NAMES = {
     "winter_cool": "겨울 쿨",
 }
 
+TONE_NAMES = {
+    "spring_light": "봄 웜 라이트",
+    "spring_bright": "봄 웜 브라이트",
+    "spring_true": "봄 웜 트루",
+    "summer_light": "여름 쿨 라이트",
+    "summer_true": "여름 쿨 트루",
+    "summer_mute": "여름 쿨 뮤트",
+    "autumn_mute": "가을 웜 뮤트",
+    "autumn_true": "가을 웜 트루",
+    "autumn_deep": "가을 웜 딥",
+    "winter_true": "겨울 쿨 트루",
+    "winter_bright": "겨울 쿨 브라이트",
+    "winter_deep": "겨울 쿨 딥",
+}
+
+TONE_RATIONALE_FEATURES = {
+    "spring_light": ("lightness", "contrast"),
+    "spring_bright": ("chroma", "contrast"),
+    "spring_true": ("lightness", "chroma"),
+    "summer_light": ("lightness", "contrast"),
+    "summer_true": ("chroma", "contrast"),
+    "summer_mute": ("chroma",),
+    "autumn_mute": ("chroma",),
+    "autumn_true": ("lightness", "chroma"),
+    "autumn_deep": ("lightness", "contrast"),
+    "winter_true": ("chroma", "contrast"),
+    "winter_bright": ("chroma",),
+    "winter_deep": ("lightness", "contrast"),
+}
+
 UNDERTONE_NOUN = {
     "warm": "따뜻한 웜 언더톤",
     "cool": "차가운 쿨 언더톤",
@@ -57,7 +87,23 @@ def _season_name(season: str, palette: dict | None) -> str:
     return SEASON_NAMES.get(season, season)
 
 
-def _measurement_sentence(features: dict | None) -> str:
+def _tone_name(tone: str, palette: dict | None) -> str:
+    if palette and palette.get("name") and palette.get("id") == tone:
+        return str(palette["name"])
+    return TONE_NAMES.get(tone, tone)
+
+
+def _with_ro(word: str) -> str:
+    """받침 유무에 따라 '로' 또는 '으로'를 붙인다."""
+    if not word:
+        return word + "로"
+    last = ord(word[-1])
+    if 0xAC00 <= last <= 0xD7A3 and (last - 0xAC00) % 28 != 0:
+        return word + "으로"
+    return word + "로"
+
+
+def _feature_clauses(features: dict | None, keys=None) -> list[str]:
     features = features or {}
     clauses = []
     for key, nouns in (
@@ -66,17 +112,47 @@ def _measurement_sentence(features: dict | None) -> str:
         ("chroma", CHROMA_NOUN),
         ("contrast", CONTRAST_NOUN),
     ):
+        if keys is not None and key not in keys:
+            continue
         value = features.get(key)
         if value in nouns:
             clauses.append(nouns[value])
+    return clauses
+
+
+def _measurement_sentence(features: dict | None) -> str:
+    clauses = _feature_clauses(features)
     if not clauses:
         return "부위별 색 특징을 충분히 측정하지 못해 세부 특징은 생략했습니다."
     return f"측정 결과 {', '.join(clauses)} 특징이 나타났습니다."
 
 
-def _palette_sentence(season: str, palette: dict | None, tentative: bool) -> str:
+def _tone_measurement_sentence(
+    season: str, tone: str, features: dict | None, palette: dict | None
+) -> str:
+    season_name = SEASON_NAMES.get(season, season)
+    tone_name = _tone_name(tone, palette)
+    evidence = _feature_clauses(features, TONE_RATIONALE_FEATURES.get(tone))
+    measured = _feature_clauses(features)
+    if evidence:
+        rationale = (
+            f"같은 {season_name} 3톤 중에서도 {', '.join(evidence)}가 두드러져 "
+            f"{_with_ro(tone_name)} 판정했고"
+        )
+    else:
+        rationale = (
+            f"같은 {season_name} 3톤 중에서 특징을 비교해 {_with_ro(tone_name)} 판정했고"
+        )
+    if not measured:
+        return f"{rationale}, 부위별 색 특징을 충분히 측정하지 못해 세부 특징은 생략했습니다."
+    return f"{rationale}, 측정 결과 {', '.join(measured)} 특징이 나타났습니다."
+
+
+def _palette_sentence(
+    season: str, palette: dict | None, tentative: bool, tone: str | None = None
+) -> str:
     palette = palette or {}
-    name = _season_name(season, palette)
+    name = _tone_name(tone, palette) if tone else _season_name(season, palette)
     best = list(palette.get("best") or [])
     lip = list(palette.get("lip") or [])
     hair = list(palette.get("hair") or [])
@@ -101,6 +177,8 @@ def local_explanation(
     features: dict | None,
     palette: dict | None,
     cast_warning: bool = False,
+    tone: str | None = None,
+    tone_scores: dict[str, float] | None = None,
 ) -> str:
     """진단 결과만으로 2~3문장의 한국어 해설을 만든다."""
     scores = scores or {}
@@ -110,7 +188,7 @@ def local_explanation(
         reverse=True,
     )
     top_season = season or (ordered[0][0] if ordered else "")
-    top_name = _season_name(top_season, palette)
+    top_name = _tone_name(tone, palette) if tone else _season_name(top_season, palette)
     second_season = ordered[1][0] if len(ordered) > 1 else None
     second_name = SEASON_NAMES.get(second_season, second_season) if second_season else ""
     close = (
@@ -135,8 +213,15 @@ def local_explanation(
     else:
         season_sentence = f"측정된 색을 기준으로 {top_name} 가능성이 가장 높습니다."
 
-    measurement_sentence = _measurement_sentence(features)
-    palette_sentence = _palette_sentence(top_season, palette, close or cast_warning)
+    if tone:
+        measurement_sentence = _tone_measurement_sentence(
+            top_season, tone, features, palette
+        )
+    else:
+        measurement_sentence = _measurement_sentence(features)
+    palette_sentence = _palette_sentence(
+        top_season, palette, close or cast_warning, tone=tone
+    )
     return f"{season_sentence} {measurement_sentence} {palette_sentence}"
 
 
@@ -286,9 +371,19 @@ def generate_explanation(
     features: dict | None,
     palette: dict | None,
     cast_warning: bool = False,
+    tone: str | None = None,
+    tone_scores: dict[str, float] | None = None,
 ) -> str:
     """HF가 설정되어 있으면 생성 결과를, 아니면 로컬 템플릿 해설을 반환한다."""
-    local = local_explanation(season, scores, features, palette, cast_warning)
+    local = local_explanation(
+        season,
+        scores,
+        features,
+        palette,
+        cast_warning,
+        tone=tone,
+        tone_scores=tone_scores,
+    )
     config = _hf_config()
     if config is None:
         return local

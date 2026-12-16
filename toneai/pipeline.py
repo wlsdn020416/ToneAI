@@ -106,13 +106,15 @@ def analyze(image_rgb: np.ndarray, white_paper: bool = False) -> dict:
     logger.debug("timing stage=classify elapsed=%.3fs", time.perf_counter() - stage)
 
     stage = time.perf_counter()
-    palette = get_palette(result["season"])
+    palette = get_palette(result["tone"])
     explanation = generate_explanation(
         result["season"],
         result["scores"],
         result["features"],
         palette,
         bool(wb.get("cast_warning")),
+        tone=result["tone"],
+        tone_scores=result["tone_scores"],
     )
     logger.debug("timing stage=explanation elapsed=%.3fs", time.perf_counter() - stage)
     logger.debug("timing stage=total elapsed=%.3fs", time.perf_counter() - started)
@@ -120,6 +122,8 @@ def analyze(image_rgb: np.ndarray, white_paper: bool = False) -> dict:
         "ok": True,
         "season": result["season"],
         "scores": result["scores"],
+        "tone": result["tone"],
+        "tone_scores": result["tone_scores"],
         "colors": colors,
         "features": result["features"],
         "palette": palette,

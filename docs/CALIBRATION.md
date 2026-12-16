@@ -11,17 +11,32 @@ ToneAI의 퍼스널 컬러 판정은 `toneai/classifier.py`의 기준값을 사�
 ```
 data/
 └── labeled/
-    ├── spring_warm/
+    ├── spring_warm/          # 시즌 라벨 (4계절)
     │   ├── person01.jpg
     │   └── person02_paper.png
     ├── summer_cool/
     ├── autumn_warm/
-    └── winter_cool/
+    ├── winter_cool/
+    ├── spring_light/         # 톤 라벨 (12톤)
+    │   └── person03.jpg
+    ├── spring_bright/
+    ├── spring_true/
+    ├── summer_light/
+    ├── summer_true/
+    ├── summer_mute/
+    ├── autumn_mute/
+    ├── autumn_true/
+    ├── autumn_deep/
+    ├── winter_true/
+    ├── winter_bright/
+    └── winter_deep/
 ```
 
-- 폴더 이름은 시즌 ID 4개 중 하나여야 합니다: `spring_warm`, `summer_cool`, `autumn_warm`, `winter_cool`.
+- 폴더 이름은 시즌 ID 4개(`spring_warm`, `summer_cool`, `autumn_warm`, `winter_cool`) 또는 톤 ID 12개 중 하나여야 합니다.
+  톤 ID는 `spring_light`, `spring_bright`, `spring_true`, `summer_light`, `summer_true`, `summer_mute`,
+  `autumn_mute`, `autumn_true`, `autumn_deep`, `winter_true`, `winter_bright`, `winter_deep`입니다.
 - 지원 형식: `.jpg`, `.jpeg`, `.png` (대소문자 구분 없음).
-- 폴더 안의 사진마다 폴더 이름을 정답으로 사용합니다.
+- 폴더 안의 사진마다 폴더 이름을 정답으로 사용합니다. 톤 라벨 사진은 소속 시즌 정답도 함께 계산합니다.
 - 흰 종이를 함께 찍은 사진은 파일명에 `_paper`를 넣습니다. 예: `kim_paper.jpg`.
   파일명에 `_paper`가 있으면 `white_paper=True`로 분석해 화이트밸런스를 보정합니다.
   흰 종이가 없는 사진에는 넣지 마세요. 베이지 벽을 흰색으로 잘못 보정하면 결과가 뒤집힐 수 있습니다.
@@ -50,13 +65,16 @@ python scripts/calibrate.py
 실행 결과:
 
 - `outputs/calibration.csv`: 사진별 분석 결과
-  - 파일, 사람 ID (`person`), 정답, 예측
-  - 시즌 확률 4개 (`prob_spring_warm` 등)
+  - 파일, 사람 ID (`person`), 정답 (`label`), 라벨 종류 (`label_type`), 정답 시즌 (`season_label`), 예측 시즌 (`pred`), 예측 톤 (`tone_pred`)
+  - 시즌 확률 4개 (`prob_spring_warm` 등), 톤 확률 12개 (`prob_spring_light` 등)
   - 부위별 Lab (`skin_L`, `skin_a`, `skin_b`, `hair_*`, `eyes_*`, `lips_*`)
   - 특징 점수 4개 (`feat_undertone`, `feat_lightness`, `feat_chroma`, `feat_contrast`)
   - 화이트밸런스 정보 (`white_paper`, `wb_method`, `wb_applied`, `wb_gain_*`, `wb_estimated_*`, `wb_cast_warning`)
   - 처리 시간 (`elapsed_sec`)
-- 화면 출력: 정확도, 혼동 행렬, 시즌별 특징 점수 평균과 표준편차
+- 화면 출력
+  - 계절 정확도: 전체 사진 기준 (톤 라벨 사진은 소속 시즌을 정답으로 사용)
+  - 톤 정확도: ToneId 폴더에 들어 있는 톤 라벨 사진만 기준
+  - 계절 · 톤 혼동 행렬, 시즌별 특징 점수 평균과 표준편차
 
 얼굴을 찾지 못한 사진은 건너뛰고 계속 진행합니다.
 사진 분석은 CPU에서 장당 수 초가 걸립니다.
@@ -76,9 +94,10 @@ CSV가 없으면 사진을 분석한 뒤 이어서 탐색합니다. 사진을 �
 
 탐색 결과:
 
-- `toneai/calibration.json`에서 로드한 기준값의 현재 정확도와 탐색한 기준값 정확도
-- 사람 단위 교차 검증 정확도 (기본 사람 단위 5-fold, 사람 수가 적으면 leave-one-person-out)
-- `outputs/calibration.suggested.json`: 제안된 기준값
+- `toneai/calibration.json`에서 로드한 기준값의 현재 계절 정확도 · 톤 정확도와 탐색한 기준값 정확도
+- 12개 톤 기준점(`PROTOTYPES`)을 탐색한 결과
+- 사람 단위 교차 검증의 계절 정확도 · 톤 정확도 (기본 사람 단위 5-fold, 사람 수가 적으면 leave-one-person-out)
+- `outputs/calibration.suggested.json`: 제안된 기준값 (PROTOTYPES 키 12개 ToneId)
 
 주의 사항:
 
@@ -118,7 +137,8 @@ python scripts/calibrate.py --synthetic
 python scripts/calibrate.py --synthetic --fit
 ```
 
-시즌별 전형적인 Lab 값에 잡음을 섞은 가짜 데이터를 만들어 CSV 저장, 요약 출력, 기준값 탐색, 교차 검증까지 실행합니다.
+12톤별 전형적인 Lab 값에 잡음을 섞은 가짜 데이터를 만들어 CSV 저장, 요약 출력, 기준값 탐색, 교차 검증까지 실행합니다.
+`--synthetic-per-season`은 시즌당 샘플 수 기준이며, 톤당 `ceil(값/3)`장을 생성합니다 (기본 12 -> 톤당 4장, 총 48장).
 합성 데이터는 도구 확인용이며, 이 결과를 실제 `toneai/calibration.json`에 적용하면 안 됩니다.
 
 합성 결과는 실제 보정 결과와 파일을 분리해서 저장합니다.
@@ -145,9 +165,10 @@ python scripts/calibrate.py --synthetic --fit
 
 - `SKIN_HUE`, `SKIN_B`, `LIP_HUE`, `HAIR_HUE`, `SKIN_L`, `SKIN_C`, `LIP_C`, `CONTRAST`: `[center, scale]`
   측정값을 `tanh((value - center) / scale)`로 -1 ~ +1 점수로 바꿉니다.
-- `PROTOTYPES`: 시즌별 특징 기준점
+- `PROTOTYPES`: 12개 톤(ToneId)별 특징 기준점. 키 순서는 `toneai/classifier.py`의 `TONES`와 같습니다.
+  - 4계절 키만 있는 예전 파일을 읽으면 기본 12톤 기준점을 사용하고 경고 로그를 남깁니다.
 - `WEIGHTS`: 특징별 가중치
-- `TEMPERATURE`: 시즌 확률 softmax 온도
+- `TEMPERATURE`: 톤 확률 softmax 온도
 
 파일 일부 항목이 빠져 있으면 빠진 항목은 기본값을 사용합니다.
 값을 손으로 고친 뒤에는 반드시 테스트와 샘플 사진 결과를 비교하세요.

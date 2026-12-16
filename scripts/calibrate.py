@@ -6,8 +6,8 @@
     python scripts/calibrate.py --synthetic
     python scripts/calibrate.py --synthetic --fit
 
-입력 사진 폴더: data/labeled/<season>/<파일>
-  season: spring_warm, summer_cool, autumn_warm, winter_cool
+입력 사진 폴더: data/labeled/<id>/<파일>
+  id: SeasonId 4개 또는 ToneId 12개
   파일명에 "_paper"가 있으면 white_paper=True로 분석한다.
 """
 
@@ -30,17 +30,19 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from toneai import classifier  # noqa: E402
-from toneai.classifier import FEATURES, SEASONS  # noqa: E402
+from toneai.classifier import FEATURES, SEASONS, TONES, TONE_SEASON  # noqa: E402
 from toneai.color import describe_lab  # noqa: E402
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 PARTS = ("skin", "hair", "eyes", "lips")
 PROB_COLUMNS = [f"prob_{s}" for s in SEASONS]
+TONE_PROB_COLUMNS = [f"prob_{t}" for t in TONES]
 MIN_CV_PEOPLE = 2
 
 CSV_COLUMNS = (
-    ["file", "person", "label", "pred"]
+    ["file", "person", "label", "label_type", "season_label", "pred", "tone_pred"]
     + PROB_COLUMNS
+    + TONE_PROB_COLUMNS
     + [f"{part}_{ch}" for part in PARTS for ch in ("L", "a", "b")]
     + [f"feat_{f}" for f in FEATURES]
     + [
@@ -86,6 +88,38 @@ TYPICAL_LAB = {
         "lips": (46.0, 30.0, 5.0),
     },
 }
+
+
+def _build_typical_tone_lab() -> dict:
+    """시즌 전형 Lab을 기본 톤 기준점의 차이만큼 밝기 · 채도 · 대비로 옮긴다."""
+    prototypes = classifier.default_calibration()["PROTOTYPES"]
+    result = {}
+    for tone in TONES:
+        season = TONE_SEASON[tone]
+        season_tones = [t for t in TONES if TONE_SEASON[t] == season]
+        base_proto = {
+            feature: sum(prototypes[t][feature] for t in season_tones) / len(season_tones)
+            for feature in FEATURES
+        }
+        dl = prototypes[tone]["lightness"] - base_proto["lightness"]
+        dc = prototypes[tone]["chroma"] - base_proto["chroma"]
+        dct = prototypes[tone]["contrast"] - base_proto["contrast"]
+        chroma_scale = max(0.35, 1.0 + dc * 1.2)
+        base = TYPICAL_LAB[season]
+        skin_l, skin_a, skin_b = base["skin"]
+        lips_l, lips_a, lips_b = base["lips"]
+        hair_l, hair_a, hair_b = base["hair"]
+        eyes_l, eyes_a, eyes_b = base["eyes"]
+        result[tone] = {
+            "skin": (skin_l + dl * 15.0, skin_a * chroma_scale, skin_b * chroma_scale),
+            "hair": (hair_l - dct * 25.0, hair_a, hair_b),
+            "eyes": (eyes_l - dct * 25.0, eyes_a, eyes_b),
+            "lips": (lips_l + dl * 5.0, lips_a * chroma_scale, lips_b * chroma_scale),
+        }
+    return result
+
+
+TYPICAL_TONE_LAB = _build_typical_tone_lab()
 
 REF_BOUNDS = {
     "SKIN_HUE": ((-60.0, 120.0), (1.0, 40.0)),
@@ -141,15 +175,23 @@ def load_image(path: Path) -> np.ndarray:
     return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
 
+def label_type_of(label: str) -> str:
+    return "tone" if label in TONES else "season"
+
+
+def season_label_of(label: str) -> str:
+    return TONE_SEASON.get(label, label)
+
+
 def discover_images(data_dir: Path) -> list[tuple[Path, str]]:
     images: list[tuple[Path, str]] = []
-    for season in SEASONS:
-        season_dir = data_dir / season
-        if not season_dir.is_dir():
+    for label in SEASONS + TONES:
+        label_dir = data_dir / label
+        if not label_dir.is_dir():
             continue
-        for path in sorted(season_dir.iterdir()):
+        for path in sorted(label_dir.iterdir()):
             if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES:
-                images.append((path, season))
+                images.append((path, label))
     return images
 
 
@@ -171,10 +213,16 @@ def row_from_analysis(
         "file": name,
         "person": person,
         "label": label,
+        "label_type": label_type_of(label),
+        "season_label": season_label_of(label),
         "pred": result["season"],
+        "tone_pred": result.get("tone", ""),
     }
     for season in SEASONS:
         row[f"prob_{season}"] = _fmt(float(result["scores"].get(season, 0.0)))
+    tone_scores = result.get("tone_scores") or {}
+    for tone in TONES:
+        row[f"prob_{tone}"] = _fmt(float(tone_scores.get(tone, 0.0)))
     for part in PARTS:
         info = colors.get(part)
         lab = info["lab"] if info else [None, None, None]
@@ -228,18 +276,19 @@ def analyze_images(images: list[tuple[Path, str]], data_dir: Path) -> list[dict]
             name = str(path)
         rows.append(row_from_analysis(name, person, label, result, elapsed, white_paper))
         print(
-            f"[{index}/{len(images)}] {name}  정답={label}  예측={result['season']}"
-            f"  ({elapsed:.2f}s)"
+            f"[{index}/{len(images)}] {name}  정답={label}"
+            f"  예측={result['season']}/{result.get('tone', '')}  ({elapsed:.2f}s)"
         )
     return rows
 
 
 def make_synthetic_rows(per_season: int, noise: float, seed: int) -> list[dict]:
     rng = np.random.default_rng(seed)
+    per_tone = max(1, (per_season + 2) // 3)
     rows: list[dict] = []
-    for season in SEASONS:
-        base = TYPICAL_LAB[season]
-        for i in range(per_season):
+    for tone in TONES:
+        base = TYPICAL_TONE_LAB[tone]
+        for i in range(per_tone):
             colors = {}
             for part in PARTS:
                 L, a, b = base[part]
@@ -257,6 +306,8 @@ def make_synthetic_rows(per_season: int, noise: float, seed: int) -> list[dict]:
             result = {
                 "season": result["season"],
                 "scores": result["scores"],
+                "tone": result["tone"],
+                "tone_scores": result["tone_scores"],
                 "colors": colors,
                 "white_balance": {
                     "method": "synthetic",
@@ -267,9 +318,9 @@ def make_synthetic_rows(per_season: int, noise: float, seed: int) -> list[dict]:
                     "cast_warning": False,
                 },
             }
-            person = f"synthetic_{season}_{i + 1:02d}"
+            person = f"synthetic_{tone}_{i + 1:02d}"
             name = f"{person}.jpg"
-            rows.append(row_from_analysis(name, person, season, result, elapsed, False))
+            rows.append(row_from_analysis(name, person, tone, result, elapsed, False))
     return rows
 
 
@@ -287,32 +338,76 @@ def read_csv(path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
+def _row_label_type(row: dict) -> str:
+    value = row.get("label_type")
+    if value in ("season", "tone"):
+        return value
+    return label_type_of(str(row.get("label", "")))
+
+
+def _row_season_label(row: dict) -> str:
+    value = row.get("season_label")
+    if value in SEASONS:
+        return value
+    return season_label_of(str(row.get("label", "")))
+
+
 def print_summary(rows: list[dict], title: str = "") -> None:
     total = len(rows)
     if total == 0:
         print("데이터가 없습니다.")
         return
-    correct = sum(1 for r in rows if r["pred"] == r["label"])
+    season_correct = sum(
+        1 for r in rows if r.get("pred") == _row_season_label(r)
+    )
+    season_counts = {true: {pred: 0 for pred in SEASONS} for true in SEASONS}
+    for row in rows:
+        true = _row_season_label(row)
+        pred = row.get("pred")
+        if true in season_counts and pred in season_counts[true]:
+            season_counts[true][pred] += 1
+
+    tone_rows = [r for r in rows if _row_label_type(r) == "tone" and r.get("label") in TONES]
+    tone_correct = sum(
+        1 for r in tone_rows if r.get("tone_pred") == r.get("label")
+    )
+    tone_counts = {true: {pred: 0 for pred in TONES} for true in TONES}
+    for row in tone_rows:
+        true = row.get("label")
+        pred = row.get("tone_pred")
+        if true in tone_counts and pred in tone_counts[true]:
+            tone_counts[true][pred] += 1
+
     print()
     if title:
         print(title)
-    print(f"정확도: {correct}/{total} = {correct / total * 100:.1f}%")
+    print(f"계절 정확도 (전체 {total}장): {season_correct}/{total} = {season_correct / total * 100:.1f}%")
+    if tone_rows:
+        print(
+            f"톤 정확도 (톤 라벨 {len(tone_rows)}장): "
+            f"{tone_correct}/{len(tone_rows)} = {tone_correct / len(tone_rows) * 100:.1f}%"
+        )
+    else:
+        print("톤 정확도: 톤 라벨 사진이 없어 산출하지 않습니다.")
 
-    counts = {true: {pred: 0 for pred in SEASONS} for true in SEASONS}
-    for row in rows:
-        if row["label"] in counts and row["pred"] in counts[row["label"]]:
-            counts[row["label"]][row["pred"]] += 1
-    print("\n혼동 행렬 (행=정답, 열=예측)")
+    print("\n계절 혼동 행렬 (행=정답, 열=예측)")
     header = " " * 14 + "".join(f"{s:>14}" for s in SEASONS)
     print(header)
     for true in SEASONS:
-        line = f"{true:<14}" + "".join(f"{counts[true][pred]:>14}" for pred in SEASONS)
+        line = f"{true:<14}" + "".join(f"{season_counts[true][pred]:>14}" for pred in SEASONS)
         print(line)
+
+    if tone_rows:
+        print("\n톤 혼동 행렬 (행=정답, 열=예측)")
+        print(" " * 14 + "".join(f"{t:>13}" for t in TONES))
+        for true in TONES:
+            line = f"{true:<14}" + "".join(f"{tone_counts[true][pred]:>13}" for pred in TONES)
+            print(line)
 
     print("\n시즌별 특징 점수 평균 ± 표준편차")
     print(f"{'season':<14}" + "".join(f"{f:>16}" for f in FEATURES))
     for season in SEASONS:
-        season_rows = [r for r in rows if r["label"] == season]
+        season_rows = [r for r in rows if _row_season_label(r) == season]
         cells = []
         for feature in FEATURES:
             values = [
@@ -329,11 +424,15 @@ def print_summary(rows: list[dict], title: str = "") -> None:
     print()
 
 
-def samples_from_rows(rows: list[dict]) -> list[tuple[str, dict, str]]:
-    samples: list[tuple[str, dict, str]] = []
+def samples_from_rows(rows: list[dict]) -> list[dict]:
+    samples: list[dict] = []
     for row in rows:
-        label = row.get("label", "")
-        if label not in SEASONS:
+        label = str(row.get("label", "") or "").strip()
+        if label in TONES:
+            ltype = "tone"
+        elif label in SEASONS:
+            ltype = "season"
+        else:
             continue
         person = str(row.get("person", "") or "").strip()
         colors = {}
@@ -345,34 +444,88 @@ def samples_from_rows(rows: list[dict]) -> list[tuple[str, dict, str]]:
                 colors[part] = None
             else:
                 colors[part] = describe_lab(np.asarray(values, dtype=float))
-        samples.append((label, colors, person))
+        samples.append(
+            {
+                "label": label,
+                "label_type": ltype,
+                "season_label": season_label_of(label),
+                "colors": colors,
+                "person": person,
+            }
+        )
     return samples
 
 
-def evaluate(
-    calibration: dict, samples: list[tuple[str, dict, str]]
-) -> tuple[float, float, list[str]]:
-    """(정확도, 평균 로그확률, 예측 목록)"""
+def _predict(colors: dict, calibration: dict) -> tuple[str, str, dict, dict]:
+    feats = classifier.compute_features(colors, calibration)
+    t_scores = classifier.tone_scores(feats, calibration)
+    s_scores = {
+        season: sum(t_scores[tone] for tone in TONES if TONE_SEASON[tone] == season)
+        for season in SEASONS
+    }
+    season = max(s_scores, key=s_scores.get)
+    season_tones = [tone for tone in TONES if TONE_SEASON[tone] == season]
+    tone = max(season_tones, key=lambda candidate: t_scores[candidate])
+    return season, tone, s_scores, t_scores
+
+
+def evaluate(calibration: dict, samples: list[dict]) -> dict:
+    """계절 정확도(전체), 톤 정확도(톤 라벨만), 평균 로그확률을 계산한다."""
     if not samples:
-        return 0.0, -math.inf, []
-    correct = 0
+        return {
+            "season_accuracy": 0.0,
+            "tone_accuracy": None,
+            "mean_log_prob": -math.inf,
+            "season_preds": [],
+            "tone_preds": [],
+        }
+    season_correct = 0
+    tone_correct = 0
+    tone_total = 0
     log_prob = 0.0
-    preds: list[str] = []
-    for label, colors, *_ in samples:
-        scores = classifier.season_scores(
-            classifier.compute_features(colors, calibration), calibration
+    season_preds: list[str] = []
+    tone_preds: list[str] = []
+    for sample in samples:
+        pred_season, pred_tone, s_scores, t_scores = _predict(
+            sample["colors"], calibration
         )
-        pred = max(scores, key=scores.get)
-        preds.append(pred)
-        if pred == label:
-            correct += 1
-        log_prob += math.log(max(scores.get(label, 0.0), 1e-12))
-    return correct / len(samples), log_prob / len(samples), preds
+        season_preds.append(pred_season)
+        tone_preds.append(pred_tone)
+        if pred_season == sample["season_label"]:
+            season_correct += 1
+        if sample["label_type"] == "tone":
+            tone_total += 1
+            if pred_tone == sample["label"]:
+                tone_correct += 1
+            log_prob += math.log(max(t_scores.get(sample["label"], 0.0), 1e-12))
+        else:
+            log_prob += math.log(
+                max(s_scores.get(sample["season_label"], 0.0), 1e-12)
+            )
+    return {
+        "season_accuracy": season_correct / len(samples),
+        "tone_accuracy": tone_correct / tone_total if tone_total else None,
+        "mean_log_prob": log_prob / len(samples),
+        "season_preds": season_preds,
+        "tone_preds": tone_preds,
+    }
 
 
-def _objective(calibration: dict, samples: list[tuple[str, dict, str]]) -> float:
-    accuracy, mean_log_prob, _ = evaluate(calibration, samples)
-    return accuracy + 0.02 * mean_log_prob
+def _fmt_accuracy(value: float | None) -> str:
+    return "-" if value is None else f"{value * 100:.1f}%"
+
+
+def _objective(calibration: dict, samples: list[dict]) -> float:
+    metrics = evaluate(calibration, samples)
+    tone_acc = (
+        metrics["tone_accuracy"]
+        if metrics["tone_accuracy"] is not None
+        else metrics["season_accuracy"]
+    )
+    return (
+        (metrics["season_accuracy"] + tone_acc) / 2
+        + 0.02 * metrics["mean_log_prob"]
+    )
 
 
 def _clamp(value: float, bounds: tuple[float, float]) -> float:
@@ -390,12 +543,12 @@ def _perturb(calibration: dict, rng: random.Random, scale_factor: float) -> dict
             scale *= math.exp(rng.uniform(-0.35, 0.35) * scale_factor)
         candidate[key] = (_clamp(center, center_bounds), _clamp(scale, scale_bounds))
 
-    for season in SEASONS:
+    for tone in TONES:
         for feature in FEATURES:
             if rng.random() < 0.35:
-                value = candidate["PROTOTYPES"][season][feature]
+                value = candidate["PROTOTYPES"][tone][feature]
                 value += rng.uniform(-0.3, 0.3) * scale_factor
-                candidate["PROTOTYPES"][season][feature] = _clamp(value, (-1.5, 1.5))
+                candidate["PROTOTYPES"][tone][feature] = _clamp(value, (-1.5, 1.5))
 
     for feature in FEATURES:
         if rng.random() < 0.35:
@@ -409,9 +562,7 @@ def _perturb(calibration: dict, rng: random.Random, scale_factor: float) -> dict
     return candidate
 
 
-def _coordinate_search(
-    calibration: dict, samples: list[tuple[str, dict, str]]
-) -> dict:
+def _coordinate_search(calibration: dict, samples: list[dict]) -> dict:
     best = copy.deepcopy(calibration)
     best_score = _objective(best, samples)
 
@@ -422,9 +573,9 @@ def _coordinate_search(
             center_bounds, scale_bounds = REF_BOUNDS[key]
             specs.append(("ref", (key, 0), max(abs(scale), 2.0) * 0.4, center_bounds))
             specs.append(("ref", (key, 1), scale * 0.35, scale_bounds))
-        for season in SEASONS:
+        for tone in TONES:
             for feature in FEATURES:
-                specs.append(("proto", (season, feature), 0.25, (-1.5, 1.5)))
+                specs.append(("proto", (tone, feature), 0.25, (-1.5, 1.5)))
         for feature in FEATURES:
             specs.append(
                 (
@@ -447,9 +598,9 @@ def _coordinate_search(
             else:
                 candidate[key] = (center, _clamp(scale + delta, bounds))
         elif kind == "proto":
-            season, feature = target
-            value = candidate["PROTOTYPES"][season][feature] + delta
-            candidate["PROTOTYPES"][season][feature] = _clamp(value, bounds)
+            tone, feature = target
+            value = candidate["PROTOTYPES"][tone][feature] + delta
+            candidate["PROTOTYPES"][tone][feature] = _clamp(value, bounds)
         elif kind == "weight":
             value = candidate["WEIGHTS"][target] + delta
             candidate["WEIGHTS"][target] = _clamp(value, bounds)
@@ -474,7 +625,7 @@ def _coordinate_search(
 
 
 def fit_calibration(
-    samples: list[tuple[str, dict, str]],
+    samples: list[dict],
     seed: int = 0,
     random_candidates: int = 350,
     refine: bool = True,
@@ -516,13 +667,13 @@ def _person_folds(persons: list[str], folds: int) -> list[list[str]]:
 
 
 def cross_validate(
-    samples: list[tuple[str, dict, str]],
+    samples: list[dict],
     folds: int = 5,
     seed: int = 0,
     base_calibration: dict | None = None,
 ) -> tuple[dict | None, str | None]:
     """사람 단위 교차 검증. 같은 사람의 사진은 학습 · 검증에 동시에 들어가지 않는다."""
-    persons = [person for _, _, person in samples]
+    persons = [sample["person"] for sample in samples]
     if any(not person for person in persons):
         return None, (
             "사람 ID가 없는 데이터가 있어 사람 단위 교차 검증 정확도를 산출할 수 없습니다. "
@@ -543,13 +694,15 @@ def cross_validate(
         else classifier.current_calibration()
     )
 
-    correct = 0
-    total = 0
-    details: list[tuple[int, int]] = []
+    season_correct = 0
+    season_total = 0
+    tone_correct = 0
+    tone_total = 0
+    details: list[tuple[int, int, int, int]] = []
     for fold_no, test_people in enumerate(fold_people):
         test_people_set = set(test_people)
-        train = [sample for sample in samples if sample[2] not in test_people_set]
-        test = [sample for sample in samples if sample[2] in test_people_set]
+        train = [sample for sample in samples if sample["person"] not in test_people_set]
+        test = [sample for sample in samples if sample["person"] in test_people_set]
         if not train or not test:
             continue
         model = fit_calibration(
@@ -559,19 +712,28 @@ def cross_validate(
             refine=True,
             base_calibration=base,
         )
-        fold_correct = 0
-        for label, colors, _ in test:
-            scores = classifier.season_scores(
-                classifier.compute_features(colors, model), model
-            )
-            pred = max(scores, key=scores.get)
-            if pred == label:
-                fold_correct += 1
-        correct += fold_correct
-        total += len(test)
-        details.append((fold_correct, len(test)))
+        fold_season_correct = 0
+        fold_season_total = 0
+        fold_tone_correct = 0
+        fold_tone_total = 0
+        for sample in test:
+            pred_season, pred_tone, _, _ = _predict(sample["colors"], model)
+            fold_season_total += 1
+            if pred_season == sample["season_label"]:
+                fold_season_correct += 1
+            if sample["label_type"] == "tone":
+                fold_tone_total += 1
+                if pred_tone == sample["label"]:
+                    fold_tone_correct += 1
+        season_correct += fold_season_correct
+        season_total += fold_season_total
+        tone_correct += fold_tone_correct
+        tone_total += fold_tone_total
+        details.append(
+            (fold_season_correct, fold_season_total, fold_tone_correct, fold_tone_total)
+        )
 
-    if total == 0:
+    if season_total == 0:
         return None, "사람 단위 교차 검증에 사용할 수 있는 폴드가 없습니다."
     kind = (
         "leave-one-person-out"
@@ -579,7 +741,8 @@ def cross_validate(
         else f"사람 단위 {folds}-fold"
     )
     return {
-        "accuracy": correct / total,
+        "season_accuracy": season_correct / season_total,
+        "tone_accuracy": tone_correct / tone_total if tone_total else None,
         "details": details,
         "kind": kind,
         "people": len(unique_people),
@@ -593,11 +756,11 @@ def _serialize_calibration(calibration: dict) -> dict:
         center, scale = calibration[key]
         output[key] = [round(float(center), 4), round(float(scale), 4)]
     output["PROTOTYPES"] = {
-        season: {
-            feature: round(float(calibration["PROTOTYPES"][season][feature]), 4)
+        tone: {
+            feature: round(float(calibration["PROTOTYPES"][tone][feature]), 4)
             for feature in FEATURES
         }
-        for season in SEASONS
+        for tone in TONES
     }
     output["WEIGHTS"] = {
         feature: round(float(calibration["WEIGHTS"][feature]), 4) for feature in FEATURES
@@ -619,21 +782,33 @@ def run_fit(rows: list[dict], suggested_path: Path, cv_folds: int, seed: int) ->
         else "코드 기본값 (calibration.json 없음)"
     )
     print(f"[fit] 기준 출발점: {source}")
-    base_acc, base_ll, _ = evaluate(base_cal, samples)
-    print(f"[fit] 현재 기준값 정확도: {base_acc * 100:.1f}%  (평균 로그확률 {base_ll:.3f})")
+    base_eval = evaluate(base_cal, samples)
+    print(
+        f"[fit] 현재 기준값 계절 정확도: {base_eval['season_accuracy'] * 100:.1f}%  "
+        f"톤 정확도: {_fmt_accuracy(base_eval['tone_accuracy'])}  "
+        f"(평균 로그확률 {base_eval['mean_log_prob']:.3f})"
+    )
 
     fitted = fit_calibration(samples, seed=seed, base_calibration=base_cal)
-    fit_acc, fit_ll, _ = evaluate(fitted, samples)
-    print(f"[fit] 탐색한 기준값 정확도: {fit_acc * 100:.1f}%  (평균 로그확률 {fit_ll:.3f})")
+    fit_eval = evaluate(fitted, samples)
+    print(
+        f"[fit] 탐색한 기준값 계절 정확도: {fit_eval['season_accuracy'] * 100:.1f}%  "
+        f"톤 정확도: {_fmt_accuracy(fit_eval['tone_accuracy'])}  "
+        f"(평균 로그확률 {fit_eval['mean_log_prob']:.3f})"
+    )
 
     cv, cv_message = cross_validate(
         samples, folds=cv_folds, seed=seed, base_calibration=base_cal
     )
     if cv is not None:
-        fold_text = ", ".join(f"{c}/{t}" for c, t in cv["details"])
+        fold_text = ", ".join(
+            f"{sc}/{st}" if tt == 0 else f"{sc}/{st}(톤 {tc}/{tt})"
+            for sc, st, tc, tt in cv["details"]
+        )
         print(
-            f"[fit] 교차 검증({cv['kind']}, 사람 {cv['people']}명) 정확도: "
-            f"{cv['accuracy'] * 100:.1f}%  [{fold_text}]"
+            f"[fit] 교차 검증({cv['kind']}, 사람 {cv['people']}명) "
+            f"계절 정확도: {cv['season_accuracy'] * 100:.1f}%  "
+            f"톤 정확도: {_fmt_accuracy(cv['tone_accuracy'])}  [{fold_text}]"
         )
         print("[fit] 같은 사람의 사진은 학습과 검증에 동시에 들어가지 않습니다.")
     else:
@@ -654,7 +829,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--data-dir",
         default=str(ROOT / "data" / "labeled"),
-        help="입력 사진 폴더 (기본: data/labeled)",
+        help="입력 사진 폴더 (기본: data/labeled, 하위 폴더는 SeasonId 또는 ToneId)",
     )
     parser.add_argument(
         "--csv",
@@ -672,7 +847,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--fit",
         action="store_true",
-        help="저장된 색 데이터로 기준값을 탐색한다 (calibration.json은 덮어쓰지 않음)",
+        help="저장된 색 데이터로 12톤 기준점을 탐색한다 (calibration.json은 덮어쓰지 않음)",
     )
     parser.add_argument(
         "--reanalyze",
@@ -682,13 +857,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--synthetic",
         action="store_true",
-        help="사진 대신 시즌별 합성 Lab 데이터로 도구 동작을 확인한다",
+        help="사진 대신 12톤 합성 Lab 데이터로 도구 동작을 확인한다",
     )
     parser.add_argument(
         "--synthetic-per-season",
         type=int,
         default=12,
-        help="합성 데이터의 시즌별 샘플 수 (기본: 12)",
+        help="합성 데이터의 시즌별 샘플 수 (기본: 12, 톤당 ceil(값/3)장)",
     )
     parser.add_argument(
         "--noise",
@@ -721,7 +896,12 @@ def main(argv: list[str] | None = None) -> int:
     rows: list[dict] = []
 
     if args.synthetic:
-        print(f"합성 데이터 생성: 시즌당 {args.synthetic_per_season}장, 잡음 {args.noise}, 시드 {args.seed}")
+        per_tone = max(1, (args.synthetic_per_season + 2) // 3)
+        print(
+            f"합성 데이터 생성: 12톤, 시즌당 {args.synthetic_per_season}장 기준"
+            f"(톤당 {per_tone}장, 총 {per_tone * len(TONES)}장), "
+            f"잡음 {args.noise}, 시드 {args.seed}"
+        )
         rows = make_synthetic_rows(args.synthetic_per_season, args.noise, args.seed)
         write_csv(csv_path, rows)
         print(f"저장: {csv_path}")
@@ -736,7 +916,9 @@ def main(argv: list[str] | None = None) -> int:
             if args.fit:
                 print(f"일반 --fit은 실제 보정 CSV만 읽습니다: {csv_path}")
                 print("합성 데이터로 탐색하려면 --synthetic --fit을 사용하세요.")
-            print(f"사진이 없습니다: {data_dir}/<season>/ 에 jpg 또는 png를 넣어 주세요.")
+            print(
+                f"사진이 없습니다: {data_dir}/<season 또는 tone>/ 에 jpg 또는 png를 넣어 주세요."
+            )
             print("사진 없이 도구를 확인하려면 --synthetic을 사용하세요.")
             print("자세한 준비 방법은 docs/CALIBRATION.md를 참고하세요.")
             return 1
