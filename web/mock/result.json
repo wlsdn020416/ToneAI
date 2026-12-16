@@ -1,0 +1,33 @@
+{
+  "ok": true,
+  "season": "spring_warm",
+  "scores": {
+    "spring_warm": 0.58,
+    "autumn_warm": 0.27,
+    "summer_cool": 0.10,
+    "winter_cool": 0.05
+  },
+  "colors": {
+    "skin": {"hex": "#E3B9A0", "rgb": [227, 185, 160], "lab": [78.4, 10.2, 17.9], "lightness": 78.4, "chroma": 20.6, "hue": 60.3},
+    "hair": {"hex": "#3A2A22", "rgb": [58, 42, 34], "lab": [19.2, 5.1, 7.9], "lightness": 19.2, "chroma": 9.4, "hue": 57.2},
+    "eyes": {"hex": "#4B3426", "rgb": [75, 52, 38], "lab": [24.6, 7.3, 11.8], "lightness": 24.6, "chroma": 13.9, "hue": 58.3},
+    "lips": {"hex": "#C97B78", "rgb": [201, 123, 120], "lab": [59.1, 30.2, 13.6], "lightness": 59.1, "chroma": 33.1, "hue": 24.2}
+  },
+  "features": {
+    "undertone": "warm",
+    "undertone_score": 0.42,
+    "lightness": "high",
+    "chroma": "high",
+    "contrast": "medium"
+  },
+  "palette": {
+    "id": "spring_warm",
+    "name": "봄 웜",
+    "description": "밝고 생기 있는 색이 잘 어울립니다. 노란 기가 도는 따뜻한 색으로 얼굴이 화사해 보입니다.",
+    "best":  ["#FF8C69", "#FFB347", "#F5DEB3", "#98D98E", "#40E0D0", "#FFD700", "#FA8072", "#F4A460", "#ADFF2F", "#FFDAB9", "#E9967A", "#87CEEB"],
+    "worst": ["#000000", "#2F4F4F", "#800080", "#708090", "#191970", "#C0C0C0"],
+    "lip":   ["#FF7F50", "#FA8072", "#E9967A", "#FF6347"],
+    "hair":  ["#A0522D", "#CD853F", "#D2691E", "#DEB887"]
+  },
+  "explanation": null
+}
