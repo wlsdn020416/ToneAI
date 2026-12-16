@@ -132,7 +132,7 @@ function render({ palette, scores, colors, features }) {
   }
   for (const [key, name] of Object.entries(traits)) {
     const item = append($("#features"), "div", name);
-    append(item, "b", labels[features[key]]);
+    append(item, "b", labels[features[key]] || "-");
   }
   for (const [key, name] of Object.entries(groups)) {
     append($("#palettes"), "h3", name);
