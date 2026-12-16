@@ -1,196 +1,163 @@
 # ToneAI
 
-> 사진 한 장으로 나의 퍼스널 컬러를 찾아주는 AI 진단 서비스
+ToneAI는 얼굴 사진에서 부위별 색을 측정해 4계절 퍼스널 컬러를 추정하는 로컬 웹 프로토타입입니다.
 
-ToneAI는 여러 개의 오픈소스 비전 모델과 색채학 기반 분석을 조합해 사용자의 퍼스널 컬러(봄웜 · 여름쿨 · 가을웜 · 겨울쿨)를 진단하고, 어울리는 컬러 팔레트를 추천합니다.
+## 기능
 
----
+ToneAI는 "어떤 계절인지"만 알려주지 않고, 얼굴에서 잰 색과 그 색에서 나온 근거를 함께 보여줍니다.
 
-## 기획 배경
+### 1. 4개 부위의 색을 따로 측정
 
-- 퍼스널 컬러 진단은 오프라인 진단샵 기준 비용과 시간이 많이 듭니다.
-- 기존 온라인 진단은 설문 위주이거나, 근거 없이 결과만 보여주는 경우가 많습니다.
-- ToneAI는 **실제 얼굴 색을 측정한 수치를 근거로** 진단하고, 왜 그런 결과가 나왔는지 설명해 줍니다.
+- MediaPipe로 얼굴을 찾고 SegFormer로 피부, 머리카락, 눈동자, 입술을 나눕니다.
+- 부위마다 CIE Lab 색공간에서 반사광과 그림자를 명도 백분위로 걸러낸 뒤 중앙값을 대표색으로 씁니다. 색이 조금 바뀌어도 대표색이 갑자기 튀지 않습니다. ([trouble/002](trouble/002-kmeans-unstable-color.md))
+- 측정할 픽셀이 부족한 부위는 추정하지 않고 "측정 불가"로 표시합니다.
 
-## 목표
+### 2. 근거가 보이는 4계절 판정
 
-1. 얼굴 사진에서 피부 · 머리카락 · 눈동자 · 입술 색을 정확히 추출한다.
-2. 색채학 이론(언더톤, 명도, 채도, 대비)에 기반해 퍼스널 컬러를 판정한다.
-3. 결과를 확률로 제시해 단정이 아닌 "경향"으로 보여준다. (예: 봄웜 60% / 가을웜 30%)
-4. 가상 드레이핑으로 어울리는 색과 어울리지 않는 색을 눈으로 비교하게 한다.
+- 피부·입술·머리카락 색에서 언더톤, 명도, 채도, 대비 4개 특징을 계산하고, 계절별 기준형과의 거리로 봄 웜·여름 쿨·가을 웜·겨울 쿨 확률을 냅니다.
+- 판정은 블랙박스 모델이 아닌 규칙 기반이며, 기준값은 코드와 분리된 `toneai/calibration.json`에 있습니다. 라벨 사진으로 정확도를 재고 기준값을 다시 찾는 보정 도구(`scripts/calibrate.py`)를 함께 제공합니다. ([보정 가이드](docs/CALIBRATION.md))
+- 결과 화면은 1위 계절만이 아니라 4계절 점수, 부위별 측정색, 특징값을 모두 보여줍니다.
 
----
+### 3. 조명에 속지 않는 화이트밸런스
 
-## 주요 기능
+- 퍼스널 컬러는 조명에 민감해, 파란 쪽으로 몇 % 치우치는 것만으로 웜이 쿨로 바뀔 수 있습니다.
+- 흰 종이를 얼굴 옆에 두고 찍었다고 표시하면 그 흰색을 기준으로 보정합니다. 베이지 벽 같은 배경을 흰색으로 착각해 웜·쿨이 뒤집히는 일을 막으려고, 표시가 없으면 보정하지 않습니다. ([trouble/003](trouble/003-white-balance-policy.md))
+- 보정하지 않은 사진에서 조명 치우침이 추정되면 결과와 함께 재촬영을 안내합니다.
 
-| 기능 | 설명 | 우선순위 |
-|---|---|---|
-| 얼굴 인식 · 부위 분리 | 피부, 머리카락, 눈동자, 입술 영역 분리 | 필수 |
-| 조명 보정 | 화이트밸런스 보정으로 촬영 환경 영향 최소화 | 필수 |
-| 색 분석 | 부위별 대표색 추출 → Lab 색공간 분석 | 필수 |
-| 퍼스널 컬러 판정 | 4계절 판정 (확장: 12톤) + 확률 표시 | 필수 |
-| 컬러 팔레트 추천 | 베스트 / 워스트 컬러, 립 · 헤어 · 의류 컬러 추천 | 필수 |
-| 가상 드레이핑 | 얼굴 아래에 컬러 천을 합성해 비교 | 선택 |
-| AI 설명 | 분석 수치를 LLM이 자연어로 해설 | 선택 |
-| 웹 UI | 사진 업로드 → 결과 확인 | 필수 |
+### 4. 결과를 바로 써볼 수 있는 팔레트와 드레이핑
 
----
+- 계절별로 베스트 12색, 워스트 6색, 립 4색, 헤어 4색을 추천합니다.
+- 가상 드레이핑에서 팔레트의 색을 눌러 사진 아래에 대보며 얼굴과의 어울림을 비교할 수 있습니다.
 
-## 시스템 구조
+### 5. 신중하게 말하는 한국어 해설
 
-```
-사진 입력
-  ↓
-① 얼굴 검출 + 랜드마크     MediaPipe Face Mesh
-  ↓
-② 부위 분리 (Face Parsing)  jonathandinu/face-parsing (SegFormer, Hugging Face)
-  ↓
-③ 조명 보정                흰 종이를 함께 찍었다고 표시하면 화이트밸런스 보정
-  ↓
-④ 색 추출 + 분석           부위별 대표색 → CIE Lab 변환
-                           · 언더톤(웜/쿨): b* 값, 색상각(hue angle)
-                           · 명도: L*
-                           · 채도: C* (chroma)
-                           · 대비: 피부 · 머리 · 눈 간 명도 차
-  ↓
-⑤ 판정                     규칙 기반 스코어링 → 4계절 확률
-  ↓
-⑥ 결과 출력                팔레트 추천 + 가상 드레이핑 + (선택) LLM 해설
-```
+- 측정값을 바탕으로 2~3문장의 해설을 API 토큰 없이 로컬에서 만듭니다.
+- 1·2위 점수가 비슷하거나 조명 경고가 있으면 단정하지 않고 "가능성이 조금 더 높다"는 식으로 표현을 낮춥니다.
+- 원하면 Hugging Face 모델로 해설을 생성할 수 있으며, 실패하면 로컬 해설로 돌아갑니다. ([trouble/006](trouble/006-explanation.md))
 
-### 판정 기준 (초안)
+### 6. 사진이 밖으로 나가지 않는 로컬 분석
 
-| 타입 | 언더톤 | 명도 | 채도 | 대비 |
-|---|---|---|---|---|
-| 봄 웜 | 웜 | 높음 | 높음 (선명) | 중간 |
-| 여름 쿨 | 쿨 | 높음 | 낮음 (부드러움) | 낮음 |
-| 가을 웜 | 웜 | 낮음 | 낮음 (차분) | 중간 |
-| 겨울 쿨 | 쿨 | 낮음~높음 | 높음 (선명) | 높음 |
+- 얼굴 검출, 부위 분리, 색 측정, 판정은 모두 내 PC의 CPU에서 실행하며 업로드한 사진은 저장하지 않습니다.
+- HF 해설을 켜도 외부로 보내는 것은 계절, 점수, 특징, 추천색 같은 진단 결과뿐입니다.
+- 사용자용 웹 화면(PC·모바일)과 개발용 Gradio 화면이 같은 분석 엔진을 사용합니다.
 
----
+## 파일 구성
 
-## 기술 스택
-
-| 구분 | 기술 |
+| 경로 | 역할 |
 |---|---|
-| 언어 | Python 3.11 |
-| 가상환경 | conda (`toneai`) |
-| 얼굴 인식 | MediaPipe |
-| 부위 분리 | Hugging Face Transformers (SegFormer face-parsing) |
-| 이미지 처리 | OpenCV, NumPy, scikit-image (색공간 변환) |
-| 대표색 추출 | Lab 채널별 중앙값 |
-| 웹 UI | FastAPI + HTML/CSS/JS, 개발용 Gradio |
-| 진단 해설 | 로컬 한국어 템플릿, 선택적 Hugging Face Chat Completion |
+| `server.py` | 웹 화면과 분석 API를 제공하는 FastAPI 서버 |
+| `web/` | 업로드, 진단 결과, 팔레트, 가상 드레이핑 화면 |
+| `app.py` | 개발용 Gradio 화면 |
+| `toneai/` | 얼굴 검출, 부위 분리, 화이트밸런스, 색 추출, 판정, 팔레트, 해설 |
+| `toneai/calibration.json` | 4계절 판정 기준값 |
+| `scripts/`, `tests/` | 보정·실험 도구와 테스트 |
+| `docs/`, `trouble/` | 실행 가이드, 명세, 문제 해결 기록 |
+| `requirements.txt`, `.env.example` | Python 의존성과 선택적 HF 설정 예시 |
 
----
+## 설치
 
-## 개발 환경 설정
+Python 3.11과 conda를 사용합니다. 저장소 루트에서 실행합니다.
 
-```bash
+```powershell
 conda create -n toneai python=3.11 -y
 conda activate toneai
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
+
+로컬 분석은 CPU에서 동작합니다. 모델 캐시가 비어 있으면 첫 실제 분석에 모델을 내려받을 인터넷 연결이 필요합니다.
+
+## HF 토큰 설정 (HF_TOKEN)
+
+기본 한국어 해설은 API 토큰 없이 로컬에서 생성됩니다. Hugging Face 해설을 쓰려면 Inference Providers 권한이 있는 HF 토큰을 프로젝트 루트 `.env`의 `TONEAI_HF_TOKEN`에 넣습니다.
+
+```powershell
+if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
+```
+
+```dotenv
+TONEAI_HF_TOKEN=
+TONEAI_HF_MODEL=Qwen/Qwen3.5-9B
+TONEAI_HF_TIMEOUT=5.0
+```
+
+토큰은 `.env`에만 보관합니다. HF 해설에는 진단 결과만 전달하며 원본 사진은 로컬에서 분석합니다. [해설 설정 가이드](docs/EXPLANATION.md) · [HF 토큰 권한](https://huggingface.co/docs/inference-providers/tasks/chat-completion#api-specification)
 
 ## 실행
 
-```bash
-# 웹 서비스 (http://127.0.0.1:8000)
-uvicorn server:app
+프로젝트 루트에서 FastAPI를 실행한 뒤 [로컬 웹 화면](http://127.0.0.1:8000/)을 엽니다. 같은 서버가 웹 화면과 분석 API를 제공합니다.
 
-# 모델 없이 고정 결과로 화면만 확인
-TONEAI_MOCK=1 uvicorn server:app      # PowerShell: $env:TONEAI_MOCK=1; uvicorn server:app
-
-# 개발용 Gradio 화면
-python app.py
-
-# 1단계 확인: 부위 마스크와 추출색 시각화 (outputs/step1.png)
-python scripts/demo_step1.py [이미지 경로]
-
-# 테스트
-pytest -m "not slow"
-pytest -m slow
+```powershell
+conda run -n toneai --no-capture-output python -m uvicorn server:app --host 127.0.0.1 --port 8000
 ```
 
----
+Gradio 실행, 모델 없이 화면 확인, 사진 촬영 요령과 테스트 명령은 [로컬 사용 가이드](docs/USAGE.md)에 정리했습니다.
 
-## 개발 로드맵
+## 동작 흐름도 (Flowchart)
 
-- [x] **1단계: 색 추출**
-  - [x] 얼굴 검출 및 랜드마크
-  - [x] Face Parsing으로 피부 · 머리 · 눈 · 입술 마스크 생성
-  - [x] 부위별 대표색 추출 (하이라이트 · 그림자 제거 후 중앙값)
-- [ ] **2단계: 판정 로직**
-  - [x] 화이트밸런스 보정 (흰 종이 촬영 시 적용, 없으면 조명 치우침 경고)
-  - [x] Lab 기반 언더톤 · 명도 · 채도 · 대비 계산
-  - [x] 4계절 확률 스코어링
-  - [x] 판정 기준값 설정 파일과 사람 단위 교차 검증 도구
-  - [ ] 실제 사진으로 판정 기준값 보정
-- [x] **3단계: 웹 UI**
-  - [x] 웹 및 Gradio 업로드 · 결과 화면
-  - [x] 시즌별 컬러 팔레트 출력
-  - [x] 흰 종이 체크박스 · 조명 경고
-- [ ] **4단계: 고도화**
-  - [x] 가상 드레이핑
-  - [x] 로컬 한국어 진단 해설과 선택적 Hugging Face 연동
-  - [ ] 12톤 세분화
-
-실제 사진 준비와 기준값 탐색은 [보정 가이드](docs/CALIBRATION.md)를 참고하세요. 현재 작업은 로컬 실행과 검증을 기준으로 진행합니다.
-
-해설은 기본 설정으로 바로 표시됩니다. Hugging Face 모델 설정은 [해설 설정 가이드](docs/EXPLANATION.md)를 참고하세요.
-
----
-
-## 촬영 가이드 (정확도를 위한 권장 사항)
-
-- 자연광이 드는 곳에서, 정면을 보고 촬영
-- 메이크업 없이, 컬러 렌즈 착용 X
-- 얼굴 옆에 **흰 종이**를 함께 촬영 (화이트밸런스 기준)
-- 필터 · 보정 앱 사용 X
-
----
-
-## 한계 및 유의사항
-
-- 퍼스널 컬러는 전문가 사이에서도 의견이 갈리는 주관적 영역입니다. ToneAI의 결과는 **참고용 경향**입니다.
-- 촬영 조명, 카메라 보정에 따라 결과가 달라질 수 있습니다.
-- 업로드된 사진은 진단에만 사용하며 저장하지 않는 것을 원칙으로 합니다.
-
----
-
-## 프로젝트 구조
-
-```
-ToneAI/
-├── server.py               # FastAPI 서버 (웹 화면 + 분석 API)
-├── app.py                  # 개발용 Gradio 화면
-├── toneai/
-│   ├── face.py             # 얼굴 검출 · 부위 분리
-│   ├── color.py            # 부위별 대표색 추출 · Lab 분석
-│   ├── whitebalance.py     # 화이트밸런스 보정
-│   ├── classifier.py       # 퍼스널 컬러 판정
-│   ├── calibration.json    # 판정 기준값
-│   ├── palette.py          # 시즌별 팔레트
-│   └── pipeline.py         # 전체 분석 흐름
-├── web/                    # 사용자용 웹 화면 (HTML/CSS/JS)
-├── scripts/                # 확인 · 실험용 스크립트
-├── tests/                  # pytest
-├── docs/
-│   ├── SPEC.md             # 개발 명세서 (작업 분담, 인터페이스, 데이터 형식)
-│   ├── CALIBRATION.md      # 실제 사진 준비와 기준값 보정 가이드
-│   └── result.schema.json  # 분석 결과 JSON Schema
-├── trouble/                # 트러블슈팅 기록
-├── requirements.txt
-└── README.md
+```mermaid
+flowchart TD
+    A["사진 업로드 · 흰 종이 여부 선택"] --> B["FastAPI /api/analyze"]
+    B --> C["MediaPipe 얼굴 검출"]
+    C --> D["SegFormer 부위 분리"]
+    D --> E["화이트밸런스 보정 또는 조명 경고"]
+    E --> F["부위별 Lab 대표색 추출"]
+    F --> G["4계절 점수 계산과 추천 팔레트"]
+    G --> H["로컬 한국어 해설 또는 선택적 HF 해설"]
+    H --> I["분석 결과 · 팔레트 · 가상 드레이핑 표시"]
 ```
 
-## 개발 방식
+## 실행 화면
 
-여러 AI 코딩 도구가 트랙을 나눠 병렬로 개발합니다. 분담과 규칙은 `docs/SPEC.md` 1장을 참고하세요.
+### 사진 선택과 촬영 가이드
 
-| 역할 | 도구 |
+![데스크톱의 색상 견본과 사진 업로드 화면](docs/screenshots/toneai-upload.png)
+
+### 분석 결과와 가상 드레이핑
+
+계절별 점수와 얼굴에서 추출한 색을 확인하고, 팔레트의 색을 선택해 사진 아래에 대볼 수 있습니다.
+
+![봄 웜 분석 결과와 진단 해설, 가상 드레이핑](docs/screenshots/toneai-result.png)
+
+<details>
+<summary>모바일에서 사진을 선택한 화면 보기</summary>
+
+<img src="docs/screenshots/toneai-mobile.png" width="345" alt="모바일 사진 미리보기와 흰 종이 보정 옵션">
+
+</details>
+
+실제 로컬 분석을 실행해 캡처했습니다. 예시 사진은 NASA의 Eileen Collins 공개 샘플입니다. [scikit-image 샘플 출처](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut)
+
+## 사용 모델
+
+| 모델 | 용도와 실행 위치 |
 |---|---|
-| 총괄 (명세, 검토, 병합) | Codex (총괄 세션) |
-| 분석 엔진 + API 서버 | OpenCode |
-| 팔레트 + Gradio + 테스트 | OpenCode |
-| 웹 프론트엔드 | Codex |
+| [MediaPipe Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker) | 로컬 CPU에서 얼굴과 랜드마크 검출 |
+| [SegFormer `jonathandinu/face-parsing`](https://huggingface.co/jonathandinu/face-parsing) | 로컬 CPU에서 피부·머리카락 등 부위 분리. 모델 사용 조건은 비상업적 연구·교육 목적 |
+| [Qwen/Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B) | 선택적 한국어 해설에 사용하는 예시 모델. 서버에서 HF Chat Completion 호출 |
+
+4계절 판정은 Lab 색상 특징과 `toneai/calibration.json`의 기준값에 기반한 규칙으로 계산합니다.
+
+## 문서
+
+[문서 안내](docs/README.md)에서 로컬 사용법, HF 해설 설정, 기준값 보정, 개발 명세를 찾을 수 있습니다.
+
+## 트러블슈팅
+
+| 번호 | 기록 | 분류 | 상태 |
+|---|---|---|---|
+| 001 | [색상각 358도를 아주 노란 피부로 판정한 문제](trouble/001-hue-wraparound.md) | 판정 로직 | 해결 |
+| 002 | [K-Means 최대 군집으로 대표색을 고를 때 판정이 달라지는 문제](trouble/002-kmeans-unstable-color.md) | 색 추출 | 해결 |
+| 003 | [흰 종이가 있을 때만 화이트밸런스를 적용하는 기준](trouble/003-white-balance-policy.md) | 설계 결정 | 결정 |
+| 004 | [GPU, MediaPipe, PowerShell 인코딩 등 개발 환경 설정 문제](trouble/004-environment-setup.md) | 환경 | 해결 |
+| 005 | [판정 기준값 보정 도구의 설계 결정](trouble/005-calibration-tool.md) | 설계 결정 | 결정 |
+| 006 | [진단 해설에 로컬 템플릿을 기본으로 사용하는 이유](trouble/006-explanation.md) | 설계 결정 | 결정 |
+
+[트러블슈팅 기록 작성 규칙과 전체 목록](trouble/README.md)
+
+## 추후 업데이트
+
+- 정답 라벨과 독립적인 검증 표본을 추가해 4계절 기준값을 보정하고 정확도를 다시 평가합니다.
+- 백엔드와 웹 화면을 띄우고 브라우저를 여는 로컬 실행 명령을 추가합니다.
+- `feat/v2-color-preview`에서 추천색을 상의 영역에 입혀 원본과 비교하는 기능을 실험합니다.
+- `feat/v2-12-tone`에서 계절별 하위 톤 판정 기준과 팔레트를 설계합니다.
+- 외부 배포는 로컬 프로토타입 검증 이후에 검토합니다.
