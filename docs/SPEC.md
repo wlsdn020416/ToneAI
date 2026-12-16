@@ -11,8 +11,8 @@
 |---|---|---|---|
 | A. 분석 엔진 | Claude Code | `main` / `ToneAI/` | `toneai/face.py`, `toneai/color.py`, `toneai/classifier.py`, `toneai/pipeline.py`, `scripts/` |
 | B. 팔레트 + Gradio | OpenCode | `feat/palette-ui` / `ToneAI-ui/` | `toneai/palette.py`, `app.py` |
-| C. 웹 프론트엔드 | Codex | `feat/web` / `ToneAI-web/` | `web/` 폴더 전체 |
-| D. API 서버 + 테스트 | Astra | `feat/server` / `ToneAI-server/` | `server.py`, `tests/`, `docs/result.schema.json` |
+| C. 웹 프론트엔드 | Codex (Astra) | `feat/web` / `ToneAI-web/` | `web/` 폴더 전체 |
+| D. API 서버 + 테스트 | Claude Code | `main` / `ToneAI/` | `server.py`, `tests/`, `docs/result.schema.json` |
 
 규칙
 - 자기 소유 파일만 수정한다. 다른 트랙 파일이 필요하면 이 문서의 인터페이스를 보고 가짜(mock) 구현으로 대신한다.
@@ -22,9 +22,8 @@
 
 작업 폴더 만들기 (ToneAI 폴더에서 한 번만)
 ```bash
-git worktree add ../ToneAI-ui     -b feat/palette-ui
-git worktree add ../ToneAI-web    -b feat/web
-git worktree add ../ToneAI-server -b feat/server
+git worktree add ../ToneAI-ui  -b feat/palette-ui
+git worktree add ../ToneAI-web -b feat/web
 ```
 (이미 `feat/palette-ui`를 만들었다면 그 줄은 건너뛰고, 그 폴더에서 `git merge main`으로 이 문서를 받는다.)
 
