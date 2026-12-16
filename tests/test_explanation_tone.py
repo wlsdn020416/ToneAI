@@ -3,7 +3,7 @@ import json
 import pytest
 
 from toneai import classifier, explanation
-from toneai.palette import get_palette
+from toneai.palette import SEASONS, TONES, get_palette
 
 EXPECTED_DIRECTIONS = {
     "spring_light": "명도가 높",
@@ -210,3 +210,26 @@ def test_hf_payload_contains_sibling_rationale_and_boundary(monkeypatch):
     assert rationale["boundary"]["is_close"] is True
     assert rationale["boundary"]["threshold"] == explanation.TONE_CLOSE_MARGIN
     assert "tone_rationale" in messages[0]["content"]
+
+
+@pytest.mark.parametrize("name, obj, conjunction", [
+    ("브라운", "을", "과"),
+    ("레몬", "을", "과"),
+    ("코랄 오렌지", "를", "와"),
+    ("피치", "를", "와"),
+])
+def test_color_particles_ignore_hex(name, obj, conjunction):
+    color = explanation.COLOR_NAMES[name]
+    label = f"{name}({color})"
+    assert explanation._with_wa(label) == label + conjunction
+    sentence = explanation._palette_sentence("spring_warm", {"hair": [color]}, False)
+    assert f"{label}{obj} 활용해" in sentence
+
+
+@pytest.mark.parametrize("palette_id", SEASONS + TONES)
+def test_recommended_color_names_are_close(palette_id):
+    palette = get_palette(palette_id)
+    colors = palette["best"][:3] + palette["lip"][:1] + palette["hair"][:1]
+    for color in colors:
+        distance, name, _ = explanation._nearest_color_candidates(color)[0]
+        assert distance < 15, (color, name, distance)

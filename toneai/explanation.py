@@ -51,6 +51,14 @@ COLOR_NAMES = {
     "다크 브라운": "#4A2C1A",
     "초콜릿": "#5C3317",
     "레드": "#FF0000",
+    "비비드 레드": "#FF1744",
+    "라즈베리": "#FF0055",
+    "라즈베리 핑크": "#FF0066",
+    "비비드 핑크": "#FF0080",
+    "체리 핑크": "#FF2E63",
+    "다크 와인": "#2A0A1A",
+    "딥 네이비": "#1B1F3B",
+    "미드나이트 블루": "#0F1A2E",
     "딥 레드": "#B00020",
     "버건디": "#800020",
     "와인": "#722F37",
@@ -283,14 +291,20 @@ def _with_ro(word: str) -> str:
     return word + "로"
 
 
+def _has_batchim(word: str) -> bool:
+    """색 코드가 붙어 있으면 괄호 앞의 한글 음절로 조사 선택."""
+    spoken = re.sub(r"\(#[0-9A-F]{6}\)$", "", word).rstrip()
+    if not spoken or not "가" <= spoken[-1] <= "힣":
+        return False
+    return (ord(spoken[-1]) - ord("가")) % 28 != 0
+
+
 def _with_wa(word: str) -> str:
-    """받침 유무에 따라 '와' 또는 '과'를 붙인다."""
-    if not word:
-        return word + "와"
-    last = ord(word[-1])
-    if 0xAC00 <= last <= 0xD7A3 and (last - 0xAC00) % 28 != 0:
-        return word + "과"
-    return word + "와"
+    return word + ("과" if _has_batchim(word) else "와")
+
+
+def _with_eul(word: str) -> str:
+    return word + ("을" if _has_batchim(word) else "를")
 
 
 def _tone_short(tone: str) -> str:
@@ -580,7 +594,7 @@ def _palette_sentence(
 
     prefix = "참고로 추천 팔레트는" if tentative else "추천 팔레트는"
     if parts:
-        return f"{prefix} {name}이며, {' / '.join(parts)}를 활용해 보세요."
+        return f"{prefix} {name}이며, {_with_eul(' / '.join(parts))} 활용해 보세요."
     return f"{prefix} {name}입니다."
 
 
@@ -613,7 +627,7 @@ def local_explanation(
 
     if cast_warning and close:
         season_sentence = (
-            f"현재 측정에서는 {top_name} 가능성이 가장 높지만 {second_name}와 점수가 비슷해 "
+            f"현재 측정에서는 {top_name} 가능성이 가장 높지만 {_with_wa(second_name)} 점수가 비슷해 "
             f"단정하기 어렵고, {LIGHTING_GUIDE}"
         )
     elif cast_warning:
@@ -622,7 +636,7 @@ def local_explanation(
         )
     elif close:
         season_sentence = (
-            f"{top_name}와 {second_name}의 점수가 비슷해 단정하기 어렵지만, "
+            f"{_with_wa(top_name)} {second_name}의 점수가 비슷해 단정하기 어렵지만, "
             f"현재 측정에서는 {top_name} 가능성이 조금 더 높습니다."
         )
     else:
