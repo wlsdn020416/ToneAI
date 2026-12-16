@@ -16,7 +16,8 @@ const labels = {
 };
 const groups = { best: "베스트", worst: "워스트", lip: "립", hair: "헤어" };
 const $ = selector => document.querySelector(selector);
-const input = $("input");
+const input = $("#drop input");
+const whitePaper = $("#white-paper");
 const drop = $("#drop");
 const preview = $("#preview");
 let selectedFile;
@@ -79,7 +80,7 @@ drop.ondrop = event => {
   selectPhoto(event.dataTransfer.files[0]);
 };
 
-async function analyze(file) {
+async function analyze(file, hasWhitePaper) {
   if (USE_MOCK) {
     const response = await fetch("mock/result.json");
     await new Promise(resolve => setTimeout(resolve, 1500));
@@ -87,6 +88,7 @@ async function analyze(file) {
   }
   const body = new FormData();
   body.append("image", file);
+  if (hasWhitePaper) body.append("white_paper", "true");
   const response = await fetch(API_BASE + "/api/analyze", { method: "POST", body });
   return response.json();
 }
@@ -107,8 +109,9 @@ function selectColor(button) {
   $("output").textContent = button.title;
 }
 
-function render({ palette, scores, colors, features }) {
+function render({ palette, scores, colors, features, white_balance: whiteBalance }) {
   $("#season").textContent = palette.name;
+  $("#cast-warning").hidden = whiteBalance?.cast_warning !== true;
   $("#description").textContent = palette.description;
   $("#photo").src = photoUrl;
   for (const id of ["scores", "colors", "features", "palettes"]) {
@@ -153,7 +156,7 @@ function render({ palette, scores, colors, features }) {
 $("#start").onclick = async () => {
   show("loading");
   try {
-    const data = await analyze(selectedFile);
+    const data = await analyze(selectedFile, whitePaper.checked);
     if (!data.ok) {
       $("#error").textContent = data.message || "분석에 실패했습니다. 다시 시도해 주세요.";
       show("upload");
@@ -169,6 +172,7 @@ $("#start").onclick = async () => {
 
 $("#reset").onclick = () => {
   clearPhoto();
+  whitePaper.checked = false;
   show("upload");
   input.focus();
 };
