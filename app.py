@@ -215,6 +215,18 @@ def _white_balance_warning(white_balance) -> str:
     return ""
 
 
+def _render_explanation(explanation) -> str:
+    if not isinstance(explanation, str) or not explanation.strip():
+        return ""
+    text = html.escape(explanation.strip())
+    return (
+        '<div class="block explanation-block">'
+        "<h4>AI 해설</h4>"
+        f'<p class="explanation-text">{text}</p>'
+        "</div>"
+    )
+
+
 def _render_white_balance(white_balance) -> str:
     if not isinstance(white_balance, dict):
         return ""
@@ -266,6 +278,7 @@ def _style() -> str:
     .result .error-box p { margin: 6px 0 0; }
     .result .wb-warning { margin: 8px 0 0; padding: 8px 12px; border: 1px solid #d4a72c; border-radius: 6px; background: #fff8c5; color: #7d4e00; font-size: 13px; }
     .result .wb-info { margin-top: 16px; padding-top: 10px; border-top: 1px solid #eaeef2; font-size: 12px; color: #8c959f; }
+    .result .explanation-text { margin: 0; padding: 12px 14px; border: 1px solid #d0d7de; border-radius: 8px; background: #f6f8fa; color: #1f2328; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
   </style>
 """
 
@@ -287,6 +300,7 @@ def render_result(result: dict) -> str:
     colors = result.get("colors") or {}
     features = result.get("features") or {}
     scores = result.get("scores") or {}
+    explanation = result.get("explanation")
     white_balance = result.get("white_balance")
 
     palette_sections = []
@@ -323,6 +337,7 @@ def render_result(result: dict) -> str:
     <h4>추천 팔레트</h4>
     {''.join(palette_sections)}
   </div>
+  {_render_explanation(explanation)}
   {_render_white_balance(white_balance)}
 </div>
 """
