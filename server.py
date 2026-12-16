@@ -96,36 +96,8 @@ def _decode(data: bytes) -> np.ndarray | None:
     return None if img is None else cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
 
 
-MOCK_TONE_SCORES = {
-    "spring_light": 0.31,
-    "spring_true": 0.16,
-    "autumn_mute": 0.12,
-    "spring_bright": 0.11,
-    "autumn_true": 0.09,
-    "autumn_deep": 0.06,
-    "summer_light": 0.05,
-    "summer_true": 0.03,
-    "summer_mute": 0.02,
-    "winter_bright": 0.02,
-    "winter_true": 0.02,
-    "winter_deep": 0.01,
-}
-
-
 def _mock_result() -> dict:
-    data = json.loads(MOCK_PATH.read_text(encoding="utf-8"))
-    if "tone" not in data:
-        tone = "spring_light"
-        data["tone"] = tone
-        data["tone_scores"] = dict(MOCK_TONE_SCORES)
-        palette = data.get("palette")
-        if isinstance(palette, dict):
-            palette["id"] = tone
-            palette["season"] = data.get("season", "spring_warm")
-            palette["name"] = "봄 웜 라이트"
-    elif isinstance(data.get("palette"), dict) and "season" not in data["palette"]:
-        data["palette"]["season"] = data.get("season", "spring_warm")
-    return data
+    return json.loads(MOCK_PATH.read_text(encoding="utf-8"))
 
 
 @app.get("/api/health")
