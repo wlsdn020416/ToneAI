@@ -8,6 +8,7 @@ SEASONS = ["spring_warm", "summer_cool", "autumn_warm", "winter_cool"]
 
 _PALETTES = {
     "spring_warm": {
+        "id": "spring_warm",
         "name": "봄 웜",
         "description": "따뜻한 언더톤에 밝고 선명한 컬러가 잘 어울립니다. 코랄, 피치, 골든 옐로, 맑은 그린과 아쿠아가 대표적입니다.",
         "best": [
@@ -46,6 +47,7 @@ _PALETTES = {
         ],
     },
     "summer_cool": {
+        "id": "summer_cool",
         "name": "여름 쿨",
         "description": "차가운 언더톤에 부드럽고 명도가 높은 컬러가 잘 어울립니다. 더스티 로즈, 라벤더, 파우더 블루, 민트가 대표적입니다.",
         "best": [
@@ -84,6 +86,7 @@ _PALETTES = {
         ],
     },
     "autumn_warm": {
+        "id": "autumn_warm",
         "name": "가을 웜",
         "description": "따뜻한 언더톤에 깊고 차분한 컬러가 잘 어울립니다. 테라코타, 러스트, 머스터드, 올리브, 카멜이 대표적입니다.",
         "best": [
@@ -122,6 +125,7 @@ _PALETTES = {
         ],
     },
     "winter_cool": {
+        "id": "winter_cool",
         "name": "겨울 쿨",
         "description": "차가운 언더톤에 선명하고 대비가 강한 컬러가 잘 어울립니다. 트루 레드, 버건디, 로열 블루, 에메랄드가 대표적입니다.",
         "best": [

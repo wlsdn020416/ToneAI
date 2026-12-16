@@ -6,13 +6,30 @@ import html
 
 import gradio as gr
 
-from toneai.palette import SEASONS, get_palette
+from toneai.face import FaceNotFoundError
+from toneai.palette import get_palette
 
 PART_LABELS = {
     "skin": "피부",
     "hair": "머리카락",
     "eyes": "눈동자",
     "lips": "입술",
+}
+
+PART_ORDER = ["skin", "hair", "eyes", "lips"]
+
+FEATURE_LABELS = [
+    ("undertone", "언더톤"),
+    ("lightness", "명도"),
+    ("chroma", "채도"),
+    ("contrast", "대비"),
+]
+
+FEATURE_VALUE_LABELS = {
+    "undertone": {"warm": "웜", "cool": "쿨", "neutral": "뉴트럴"},
+    "lightness": {"low": "낮음", "medium": "중간", "high": "높음"},
+    "chroma": {"low": "낮음", "medium": "중간", "high": "높음"},
+    "contrast": {"low": "낮음", "medium": "중간", "high": "높음"},
 }
 
 PALETTE_SECTIONS = [
@@ -23,31 +40,73 @@ PALETTE_SECTIONS = [
 ]
 
 
-def analyze(image) -> dict:
-    """임시 더미 분석 결과. 추후 face.parse_face / color.extract_colors로 교체."""
-    colors = {
-        "skin": {"hex": "#E8B89A", "label": PART_LABELS["skin"]},
-        "hair": {"hex": "#3B2A20", "label": PART_LABELS["hair"]},
-        "eyes": {"hex": "#5A4632", "label": PART_LABELS["eyes"]},
-        "lips": {"hex": "#C96A6A", "label": PART_LABELS["lips"]},
-    }
-    probabilities = {
-        "spring_warm": 0.20,
+def _mock_analyze(image) -> dict:
+    """임시 더미 분석 결과. 추후 toneai.pipeline.analyze로 교체."""
+    scores = {
+        "spring_warm": 0.58,
         "summer_cool": 0.10,
-        "autumn_warm": 0.55,
-        "winter_cool": 0.15,
+        "autumn_warm": 0.27,
+        "winter_cool": 0.05,
     }
-    season = max(probabilities, key=probabilities.get)
+    season = "spring_warm"
     return {
+        "ok": True,
         "season": season,
+        "scores": scores,
+        "colors": {
+            "skin": {
+                "hex": "#E3B9A0",
+                "rgb": [227, 185, 160],
+                "lab": [78.4, 10.2, 17.9],
+                "lightness": 78.4,
+                "chroma": 20.6,
+                "hue": 60.3,
+            },
+            "hair": {
+                "hex": "#3A2A22",
+                "rgb": [58, 42, 34],
+                "lab": [19.2, 5.1, 7.9],
+                "lightness": 19.2,
+                "chroma": 9.4,
+                "hue": 57.2,
+            },
+            "eyes": {
+                "hex": "#4B3426",
+                "rgb": [75, 52, 38],
+                "lab": [24.6, 7.3, 11.8],
+                "lightness": 24.6,
+                "chroma": 13.9,
+                "hue": 58.3,
+            },
+            "lips": {
+                "hex": "#C97B78",
+                "rgb": [201, 123, 120],
+                "lab": [59.1, 30.2, 13.6],
+                "lightness": 59.1,
+                "chroma": 33.1,
+                "hue": 24.2,
+            },
+        },
+        "features": {
+            "undertone": "warm",
+            "undertone_score": 0.42,
+            "lightness": "high",
+            "chroma": "high",
+            "contrast": "medium",
+        },
         "palette": get_palette(season),
-        "colors": colors,
-        "probabilities": probabilities,
+        "explanation": None,
     }
+
+
+try:
+    from toneai.pipeline import analyze
+except ImportError:
+    analyze = _mock_analyze
 
 
 def _swatch(hex_color: str) -> str:
-    color = html.escape(hex_color)
+    color = html.escape(str(hex_color))
     return (
         f'<div class="swatch">'
         f'<div class="chip" style="background:{color};"></div>'
@@ -56,36 +115,131 @@ def _swatch(hex_color: str) -> str:
     )
 
 
-def render_result(result: dict) -> str:
-    palette = result["palette"]
-    season = result["season"]
-    season_name = html.escape(palette["name"])
+def _format_lab(lab) -> str:
+    if not lab or len(lab) < 3:
+        return ""
+    try:
+        return f"Lab({float(lab[0]):.1f}, {float(lab[1]):.1f}, {float(lab[2]):.1f})"
+    except (TypeError, ValueError):
+        return ""
 
-    color_swatches = "".join(
-        f'<div class="part">'
-        f'<div class="part-label">{html.escape(info["label"])}</div>'
-        f"{_swatch(info['hex'])}"
-        f"</div>"
-        for info in result["colors"].values()
-    )
 
-    prob_rows = []
-    for key in SEASONS:
-        prob = float(result["probabilities"].get(key, 0.0))
-        pct = max(0.0, min(100.0, prob * 100.0))
-        name = html.escape(get_palette(key)["name"])
+def _render_colors(colors: dict) -> str:
+    cards = []
+    for part in PART_ORDER:
+        info = colors.get(part)
+        label = html.escape(PART_LABELS[part])
+        if info is None:
+            cards.append(
+                f'<div class="part">'
+                f'<div class="part-label">{label}</div>'
+                f'<div class="unavailable">측정 불가</div>'
+                f"</div>"
+            )
+            continue
+        color = html.escape(str(info.get("hex", "")))
+        lab_text = html.escape(_format_lab(info.get("lab")))
+        cards.append(
+            f'<div class="part">'
+            f'<div class="part-label">{label}</div>'
+            f'<div class="chip" style="background:{color};"></div>'
+            f'<div class="hex">{color}</div>'
+            f'<div class="lab">{lab_text}</div>'
+            f"</div>"
+        )
+    return "".join(cards)
+
+
+def _render_features(features: dict) -> str:
+    items = []
+    for key, title in FEATURE_LABELS:
+        raw = features.get(key)
+        value = FEATURE_VALUE_LABELS.get(key, {}).get(raw, raw if raw is not None else "-")
+        items.append(
+            f'<div class="feature">'
+            f'<div class="feature-label">{html.escape(title)}</div>'
+            f'<div class="feature-value">{html.escape(str(value))}</div>'
+            f"</div>"
+        )
+    return "".join(items)
+
+
+def _render_scores(scores: dict, season: str) -> str:
+    ordered = sorted(scores.items(), key=lambda item: float(item[1] or 0.0), reverse=True)
+    rows = []
+    for key, value in ordered:
+        try:
+            name = get_palette(key)["name"]
+        except (ValueError, KeyError):
+            name = key
+        pct = max(0.0, min(100.0, float(value or 0.0) * 100.0))
         active = " active" if key == season else ""
-        prob_rows.append(
+        rows.append(
             f'<div class="prob-row{active}">'
-            f'<div class="prob-name">{name}</div>'
+            f'<div class="prob-name">{html.escape(str(name))}</div>'
             f'<div class="prob-track"><div class="prob-fill" style="width:{pct:.1f}%;"></div></div>'
             f'<div class="prob-value">{pct:.0f}%</div>'
             f"</div>"
         )
+    return "".join(rows)
+
+
+def _style() -> str:
+    return """
+  <style>
+    .result { color: #1f2328; }
+    .result h3 { margin: 0 0 4px; }
+    .result h4 { margin: 0 0 8px; font-size: 14px; color: #57606a; }
+    .result .desc { margin: 0 0 20px; color: #57606a; }
+    .result .block { margin-bottom: 24px; }
+    .result .parts { display: flex; flex-wrap: wrap; gap: 12px; }
+    .result .part { min-width: 132px; }
+    .result .part-label { font-size: 13px; color: #57606a; margin-bottom: 4px; }
+    .result .swatch { width: 96px; }
+    .result .chip { width: 96px; height: 56px; border-radius: 8px; border: 1px solid rgba(0,0,0,.1); }
+    .result .hex { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; margin-top: 4px; }
+    .result .lab { font-size: 11px; color: #57606a; margin-top: 2px; }
+    .result .unavailable { font-size: 13px; color: #8c959f; padding: 18px 0; }
+    .result .features { display: flex; flex-wrap: wrap; gap: 12px; }
+    .result .feature { min-width: 110px; border: 1px solid #d0d7de; border-radius: 8px; padding: 10px 14px; }
+    .result .feature-label { font-size: 12px; color: #57606a; margin-bottom: 4px; }
+    .result .feature-value { font-size: 16px; font-weight: 600; }
+    .result .prob-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .result .prob-row.active .prob-name { font-weight: 700; }
+    .result .prob-name { width: 70px; font-size: 14px; }
+    .result .prob-track { flex: 1; max-width: 420px; height: 14px; background: #eaeef2; border-radius: 7px; overflow: hidden; }
+    .result .prob-fill { height: 100%; background: #6e7781; border-radius: 7px; }
+    .result .prob-row.active .prob-fill { background: #cf222e; }
+    .result .prob-value { width: 44px; text-align: right; font-size: 13px; color: #57606a; }
+    .result .palette-section { margin-bottom: 16px; }
+    .result .swatch-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+    .result .error-box { border: 1px solid #ff8182; background: #ffebe9; border-radius: 8px; padding: 16px; color: #82071e; }
+    .result .error-box p { margin: 6px 0 0; }
+  </style>
+"""
+
+
+def render_result(result: dict) -> str:
+    if result.get("ok") is False:
+        message = html.escape(str(result.get("message") or "분석에 실패했습니다."))
+        return (
+            f'<div class="result">'
+            f"{_style()}"
+            f'<div class="error-box"><strong>분석 실패</strong><p>{message}</p></div>'
+            f"</div>"
+        )
+
+    season = result.get("season", "")
+    palette = result.get("palette") or get_palette(season)
+    season_name = html.escape(palette.get("name", season))
+    description = html.escape(str(palette.get("description", "")))
+    colors = result.get("colors") or {}
+    features = result.get("features") or {}
+    scores = result.get("scores") or {}
 
     palette_sections = []
     for key, title in PALETTE_SECTIONS:
-        swatches = "".join(_swatch(color) for color in palette[key])
+        swatches = "".join(_swatch(color) for color in palette.get(key, []))
         palette_sections.append(
             f'<div class="palette-section">'
             f'<h4>{html.escape(title)}</h4>'
@@ -95,39 +249,22 @@ def render_result(result: dict) -> str:
 
     return f"""
 <div class="result">
-  <style>
-    .result {{ color: #1f2328; }}
-    .result h3 {{ margin: 0 0 4px; }}
-    .result h4 {{ margin: 0 0 8px; font-size: 14px; color: #57606a; }}
-    .result .desc {{ margin: 0 0 20px; color: #57606a; }}
-    .result .block {{ margin-bottom: 24px; }}
-    .result .parts {{ display: flex; flex-wrap: wrap; gap: 12px; }}
-    .result .part {{ min-width: 110px; }}
-    .result .part-label {{ font-size: 13px; color: #57606a; margin-bottom: 4px; }}
-    .result .swatch {{ width: 96px; }}
-    .result .chip {{ width: 96px; height: 56px; border-radius: 8px; border: 1px solid rgba(0,0,0,.1); }}
-    .result .hex {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; margin-top: 4px; }}
-    .result .prob-row {{ display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }}
-    .result .prob-row.active .prob-name {{ font-weight: 700; }}
-    .result .prob-name {{ width: 70px; font-size: 14px; }}
-    .result .prob-track {{ flex: 1; max-width: 420px; height: 14px; background: #eaeef2; border-radius: 7px; overflow: hidden; }}
-    .result .prob-fill {{ height: 100%; background: #6e7781; border-radius: 7px; }}
-    .result .prob-row.active .prob-fill {{ background: #cf222e; }}
-    .result .prob-value {{ width: 44px; text-align: right; font-size: 13px; color: #57606a; }}
-    .result .palette-section {{ margin-bottom: 16px; }}
-    .result .swatch-grid {{ display: flex; flex-wrap: wrap; gap: 10px; }}
-  </style>
+  {_style()}
   <div class="block">
     <h3>진단 결과: {season_name}</h3>
-    <p class="desc">{html.escape(palette["description"])}</p>
+    <p class="desc">{description}</p>
+  </div>
+  <div class="block">
+    <h4>특징 요약</h4>
+    <div class="features">{_render_features(features)}</div>
   </div>
   <div class="block">
     <h4>부위별 추출색</h4>
-    <div class="parts">{color_swatches}</div>
+    <div class="parts">{_render_colors(colors)}</div>
   </div>
   <div class="block">
     <h4>시즌 확률</h4>
-    {''.join(prob_rows)}
+    {_render_scores(scores, season)}
   </div>
   <div class="block">
     <h4>추천 팔레트</h4>
@@ -140,7 +277,21 @@ def render_result(result: dict) -> str:
 def diagnose(image) -> str:
     if image is None:
         return "<p>사진을 업로드한 뒤 진단하기 버튼을 눌러 주세요.</p>"
-    return render_result(analyze(image))
+    try:
+        result = analyze(image)
+    except FaceNotFoundError as exc:
+        result = {
+            "ok": False,
+            "error": "face_not_found",
+            "message": str(exc) or "얼굴을 찾지 못했습니다. 정면 얼굴이 잘 보이는 사진을 사용해 주세요.",
+        }
+    except Exception:
+        result = {
+            "ok": False,
+            "error": "internal_error",
+            "message": "분석 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.",
+        }
+    return render_result(result)
 
 
 with gr.Blocks(title="ToneAI") as demo:
