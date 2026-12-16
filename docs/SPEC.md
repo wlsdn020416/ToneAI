@@ -321,12 +321,15 @@ web/
 ### 10.2 판정 규칙 (`classifier.py`)
 
 - 기준점(`PROTOTYPES`)을 12개 톤에 둔다. 특징 공간(undertone, lightness, chroma, contrast)과 거리 · softmax 계산 방식은 그대로다.
-- `tone_scores` = 12톤 softmax 확률 (합계 1.0).
-- `scores`(4계절) = 소속 톤 확률의 합. `season` = `scores` 1위.
+- 계절 확률: 12톤 기준점에 `TEMPERATURE`로 softmax한 뒤 소속 3톤을 합한다 (`scores`, v1.1과 같음). `season` = `scores` 1위.
+- 톤 조건부 확률: 계절마다 소속 3톤만으로 `TONE_TEMPERATURE`(별도 값, calibration.json)로 softmax한 P(톤 | 계절).
+- `tone_scores[톤]` = `scores[계절] × P(톤 | 계절)` (합계 1.0, 계절별 합은 `scores`와 같다).
+  하나의 온도로는 계절 구분과 같은 계절 안 톤 구분을 동시에 맞출 수 없어 나눈다 (기준점 입력에서도 같은 계절 안 1위 톤이 0.22~0.30에 그쳤다).
 - `tone` = `season`에 속한 3개 톤 중 확률 1위 (계층 판정). 따라서 `tone`은 항상 `season`에 속한다. `tone_scores` 전체 1위와 다를 수 있다.
 - `classify()` 반환: `{"season", "scores", "tone", "tone_scores", "features"}`. 반올림 규칙은 기존과 같다 (`scores` · `tone_scores` 각각 합계가 정확히 1.0이 되도록 1위에 오차를 몰아준다).
 - `calibration.json`의 `PROTOTYPES` 키는 12개 ToneId다. 4계절 키만 있는 예전 파일을 읽으면 기본 12톤 기준점을 쓰고 경고를 남긴다.
-- 기본 기준점은 추정치다. 조건: (1) 각 계절 3톤의 평균이 v1 계절 기준점과 비슷해서, astronaut 사진의 `season` 판정이 v1과 같다. (2) 특징을 한 방향으로 바꾸면 톤이 표의 방향대로 단조롭게 바뀐다 (예: 봄 범위에서 lightness를 올리면 `spring_light` 확률이 증가).
+- 기본 기준점은 추정치다. 조건: (1) 각 계절 3톤의 평균이 v1 계절 기준점과 비슷해서, astronaut 사진의 `season` 판정이 v1과 같다. (2) 특징을 한 방향으로 바꾸면 톤이 표의 방향대로 단조롭게 바뀐다 (예: 봄 범위에서 lightness를 올리면 `spring_light` 확률이 증가). (3) 각 톤 기준점을 그대로 입력하면 P(톤 | 계절)이 0.6 이상이다. 이를 위해 `TONE_TEMPERATURE`와 같은 계절 안 기준점 간격(계절 평균은 유지)을 함께 조정하되, 합성 데이터의 톤 정확도와 log-loss로 과도하게 날카롭지 않은지 확인한다.
+- 해설의 톤 경계 판단(1 · 2위 톤 차이)은 P(톤 | 계절) 기준으로 한다.
 
 ### 10.3 팔레트 (`palette.py`)
 
