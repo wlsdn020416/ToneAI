@@ -14,6 +14,8 @@ import os
 import re
 from typing import Any
 
+from .classifier import TONE_SEASON, TONES, current_calibration
+
 log = logging.getLogger(__name__)
 
 SEASON_NAMES = {
@@ -38,19 +40,21 @@ TONE_NAMES = {
     "winter_deep": "겨울 쿨 딥",
 }
 
-TONE_RATIONALE_FEATURES = {
-    "spring_light": ("lightness", "contrast"),
-    "spring_bright": ("chroma", "contrast"),
-    "spring_true": ("lightness", "chroma"),
-    "summer_light": ("lightness", "contrast"),
-    "summer_true": ("chroma", "contrast"),
-    "summer_mute": ("chroma",),
-    "autumn_mute": ("chroma",),
-    "autumn_true": ("lightness", "chroma"),
-    "autumn_deep": ("lightness", "contrast"),
-    "winter_true": ("chroma", "contrast"),
-    "winter_bright": ("chroma",),
-    "winter_deep": ("lightness", "contrast"),
+LABEL_SCORE = {"high": 0.6, "medium": 0.0, "low": -0.6}
+UNDERTONE_SCORE = {"warm": 0.6, "cool": -0.6, "neutral": 0.0}
+FEATURE_FORMS = {
+    "lightness": {
+        "higher": ("명도가 높고", "명도가 높아"),
+        "lower": ("명도가 낮고", "명도가 낮아"),
+    },
+    "chroma": {
+        "higher": ("채도가 높고", "채도가 높아"),
+        "lower": ("채도가 낮고", "채도가 낮아"),
+    },
+    "contrast": {
+        "higher": ("대비가 크고", "대비가 커"),
+        "lower": ("대비가 작고", "대비가 작아"),
+    },
 }
 
 UNDERTONE_NOUN = {
@@ -76,6 +80,8 @@ CONTRAST_NOUN = {
 
 CLOSE_MARGIN = 0.12
 CLOSE_EPSILON = 1e-9
+TONE_CLOSE_MARGIN = 0.03
+TONE_CLOSE_EPSILON = 1e-9
 DEFAULT_HF_TIMEOUT = 5.0
 
 LIGHTING_GUIDE = "조명 색이 치우쳐 결과가 부정확할 수 있으니 흰 종이를 얼굴 옆에 두고 다시 촬영해 보세요."
@@ -103,6 +109,21 @@ def _with_ro(word: str) -> str:
     return word + "로"
 
 
+def _with_wa(word: str) -> str:
+    """받침 유무에 따라 '와' 또는 '과'를 붙인다."""
+    if not word:
+        return word + "와"
+    last = ord(word[-1])
+    if 0xAC00 <= last <= 0xD7A3 and (last - 0xAC00) % 28 != 0:
+        return word + "과"
+    return word + "와"
+
+
+def _tone_short(tone: str) -> str:
+    name = TONE_NAMES.get(tone, tone)
+    return name.split()[-1] if name.split() else name
+
+
 def _feature_clauses(features: dict | None, keys=None) -> list[str]:
     features = features or {}
     clauses = []
@@ -127,25 +148,204 @@ def _measurement_sentence(features: dict | None) -> str:
     return f"측정 결과 {', '.join(clauses)} 특징이 나타났습니다."
 
 
-def _tone_measurement_sentence(
-    season: str, tone: str, features: dict | None, palette: dict | None
-) -> str:
+def _resolve_feature_scores(
+    features: dict | None, feature_scores: dict | None
+) -> dict[str, float | None]:
+    """숫자 특징 점수를 고른다. 없으면 화면용 라벨을 중간값으로 근사한다."""
+    features = features or {}
+    feature_scores = feature_scores or {}
+    resolved: dict[str, float | None] = {}
+    for key in ("undertone", "lightness", "chroma", "contrast"):
+        value = feature_scores.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            resolved[key] = float(value)
+            continue
+        if key == "undertone":
+            resolved[key] = UNDERTONE_SCORE.get(features.get(key))
+        else:
+            resolved[key] = LABEL_SCORE.get(features.get(key))
+    return resolved
+
+
+def _sibling_contributions(
+    tone: str, feature_scores: dict[str, float | None], calibration: dict
+) -> list[dict]:
+    """선택 톤이 형제 2톤보다 가까운 정도를 특징별 가중 거리 이득으로 계산한다."""
+    siblings = [
+        other
+        for other in TONES
+        if TONE_SEASON.get(other) == TONE_SEASON.get(tone) and other != tone
+    ]
+    if not siblings:
+        return []
+    prototypes = calibration["PROTOTYPES"]
+    weights = calibration["WEIGHTS"]
+    contributions: list[dict] = []
+    for feature in ("lightness", "chroma", "contrast"):
+        value = feature_scores.get(feature)
+        if value is None:
+            continue
+        p_tone = float(prototypes[tone][feature])
+        weight = float(weights.get(feature, 1.0))
+        entries = []
+        for sibling in siblings:
+            p_sibling = float(prototypes[sibling][feature])
+            gain = weight * ((value - p_sibling) ** 2 - (value - p_tone) ** 2)
+            entries.append((gain, sibling, p_sibling))
+        best_gain, best_sibling, best_p_sibling = max(
+            entries, key=lambda item: item[0]
+        )
+        average_gain = sum(item[0] for item in entries) / len(entries)
+        if abs(p_tone - best_p_sibling) < 1e-12:
+            direction = "higher" if value >= best_p_sibling else "lower"
+        else:
+            direction = "higher" if p_tone > best_p_sibling else "lower"
+        contributions.append(
+            {
+                "feature": feature,
+                "contribution": average_gain,
+                "sibling": best_sibling,
+                "sibling_gain": best_gain,
+                "direction": direction,
+            }
+        )
+    contributions.sort(key=lambda item: item["contribution"], reverse=True)
+    return contributions
+
+
+def _tone_boundary(tone: str, tone_scores: dict[str, float] | None) -> dict:
+    """선택 톤과 같은 계절의 가장 가까운 다른 톤 사이 확률 차이를 본다."""
+    if not isinstance(tone_scores, dict):
+        return {
+            "is_close": False,
+            "other_tone": None,
+            "other_tone_name": None,
+            "margin": None,
+            "threshold": TONE_CLOSE_MARGIN,
+        }
+    tone_value = tone_scores.get(tone)
+    if not isinstance(tone_value, (int, float)) or isinstance(tone_value, bool):
+        return {
+            "is_close": False,
+            "other_tone": None,
+            "other_tone_name": None,
+            "margin": None,
+            "threshold": TONE_CLOSE_MARGIN,
+        }
+    season = TONE_SEASON.get(tone)
+    others = [
+        other
+        for other in TONES
+        if TONE_SEASON.get(other) == season
+        and other != tone
+        and isinstance(tone_scores.get(other), (int, float))
+        and not isinstance(tone_scores.get(other), bool)
+    ]
+    if not others:
+        return {
+            "is_close": False,
+            "other_tone": None,
+            "other_tone_name": None,
+            "margin": None,
+            "threshold": TONE_CLOSE_MARGIN,
+        }
+    other = max(others, key=lambda candidate: float(tone_scores[candidate]))
+    margin = float(tone_value) - float(tone_scores[other])
+    return {
+        "is_close": margin <= TONE_CLOSE_MARGIN + TONE_CLOSE_EPSILON,
+        "other_tone": other,
+        "other_tone_name": TONE_NAMES.get(other, other),
+        "margin": margin,
+        "threshold": TONE_CLOSE_MARGIN,
+    }
+
+
+def _tone_rationale(
+    season: str,
+    tone: str,
+    features: dict | None,
+    feature_scores: dict | None,
+    tone_scores: dict[str, float] | None,
+    palette: dict | None,
+    calibration: dict | None = None,
+) -> dict:
+    """형제 톤 비교 근거와 경계 여부를 로컬 문장 · HF 요약용 dict로 만든다."""
+    cal = calibration or current_calibration()
+    resolved = _resolve_feature_scores(features, feature_scores)
+    contributions = _sibling_contributions(tone, resolved, cal)
+    positives = [item for item in contributions if item["contribution"] > 1e-9]
+    selected = positives[:2] if positives else []
+    boundary = _tone_boundary(tone, tone_scores)
     season_name = SEASON_NAMES.get(season, season)
     tone_name = _tone_name(tone, palette)
-    evidence = _feature_clauses(features, TONE_RATIONALE_FEATURES.get(tone))
-    measured = _feature_clauses(features)
-    if evidence:
-        rationale = (
-            f"같은 {season_name} 3톤 중에서도 {', '.join(evidence)}가 두드러져 "
-            f"{_with_ro(tone_name)} 판정했고"
-        )
+    tone_short = _tone_short(tone)
+
+    clauses = []
+    for index, item in enumerate(selected):
+        forms = FEATURE_FORMS[item["feature"]][item["direction"]]
+        form = forms[0] if index < len(selected) - 1 else forms[1]
+        clauses.append(f"{_tone_short(item['sibling'])}보다 {form}")
+    clause_text = ", ".join(clauses)
+
+    if boundary["is_close"] and boundary["other_tone"]:
+        other_tone = boundary["other_tone"]
+        other_name = _tone_name(other_tone, palette)
+        if clause_text:
+            comparison_text = (
+                f"같은 {season_name} 3톤 중에서는 {clause_text} {tone_short} 쪽이지만, "
+                f"{_with_wa(tone_name)} {other_name}의 경계에 가깝습니다."
+            )
+        else:
+            comparison_text = (
+                f"{_with_wa(tone_name)} {other_name}의 경계에 가깝습니다."
+            )
     else:
-        rationale = (
-            f"같은 {season_name} 3톤 중에서 특징을 비교해 {_with_ro(tone_name)} 판정했고"
-        )
+        if clause_text:
+            comparison_text = (
+                f"같은 {season_name} 3톤 중에서는 {clause_text} {tone_name}에 가깝습니다."
+            )
+        else:
+            comparison_text = (
+                f"같은 {season_name} 3톤 중에서 특징을 비교해 {tone_name}에 가깝습니다."
+            )
+
+    return {
+        "comparison_text": comparison_text,
+        "comparisons": [
+            {
+                "tone": item["sibling"],
+                "tone_name": TONE_NAMES.get(item["sibling"], item["sibling"]),
+                "feature": item["feature"],
+                "direction": item["direction"],
+                "gain": round(float(item["contribution"]), 4),
+            }
+            for item in selected
+        ],
+        "boundary": {
+            "is_close": bool(boundary["is_close"]),
+            "other_tone": boundary["other_tone"],
+            "other_tone_name": boundary["other_tone_name"],
+            "margin": (
+                None
+                if boundary["margin"] is None
+                else round(float(boundary["margin"]), 4)
+            ),
+            "threshold": TONE_CLOSE_MARGIN,
+        },
+    }
+
+
+def _tone_measurement_sentence(rationale: dict, features: dict | None) -> str:
+    text = rationale["comparison_text"]
+    measured = _feature_clauses(features)
     if not measured:
-        return f"{rationale}, 부위별 색 특징을 충분히 측정하지 못해 세부 특징은 생략했습니다."
-    return f"{rationale}, 측정 결과 {', '.join(measured)} 특징이 나타났습니다."
+        return text
+    if text.endswith("가깝습니다."):
+        return (
+            text[: -len("가깝습니다.")]
+            + f"가깝고, 측정 결과 {', '.join(measured)} 특징이 나타났습니다."
+        )
+    return f"{text} 측정 결과 {', '.join(measured)} 특징이 나타났습니다."
 
 
 def _palette_sentence(
@@ -179,6 +379,7 @@ def local_explanation(
     cast_warning: bool = False,
     tone: str | None = None,
     tone_scores: dict[str, float] | None = None,
+    feature_scores: dict[str, float | None] | None = None,
 ) -> str:
     """진단 결과만으로 2~3문장의 한국어 해설을 만든다."""
     scores = scores or {}
@@ -214,9 +415,15 @@ def local_explanation(
         season_sentence = f"측정된 색을 기준으로 {top_name} 가능성이 가장 높습니다."
 
     if tone:
-        measurement_sentence = _tone_measurement_sentence(
-            top_season, tone, features, palette
+        rationale = _tone_rationale(
+            top_season,
+            tone,
+            features,
+            feature_scores,
+            tone_scores,
+            palette,
         )
+        measurement_sentence = _tone_measurement_sentence(rationale, features)
     else:
         measurement_sentence = _measurement_sentence(features)
     palette_sentence = _palette_sentence(
@@ -245,11 +452,14 @@ def _hf_payload(
     features: dict | None,
     palette: dict | None,
     cast_warning: bool,
+    tone: str | None = None,
+    tone_scores: dict[str, float] | None = None,
+    tone_rationale: dict | None = None,
 ) -> dict:
     """Hugging Face에 보낼 진단 결과만 추린다. 사진 · 파일명 · 색 픽셀은 넣지 않는다."""
     features = features or {}
     palette = palette or {}
-    return {
+    payload = {
         "season": season,
         "scores": {str(k): float(v) for k, v in (scores or {}).items()},
         "features": {
@@ -267,6 +477,19 @@ def _hf_payload(
         },
         "cast_warning": bool(cast_warning),
     }
+    if tone:
+        payload["tone"] = tone
+        if tone_scores:
+            payload["tone_scores"] = {
+                str(k): float(v) for k, v in tone_scores.items()
+            }
+        if tone_rationale:
+            payload["tone_rationale"] = {
+                "summary": tone_rationale["comparison_text"],
+                "comparisons": tone_rationale["comparisons"],
+                "boundary": tone_rationale["boundary"],
+            }
+    return payload
 
 
 def _hf_system_prompt() -> str:
@@ -274,7 +497,9 @@ def _hf_system_prompt() -> str:
         "당신은 퍼스널 컬러 진단 결과를 한국어로 설명하는 도우미입니다. "
         "반드시 2~3문장으로 작성하고, 주어진 진단 결과에 없는 내용은 추측하지 마세요. "
         "측정되지 않은 특징(null)은 언급하지 마세요. "
-        "시즌 점수가 비슷하거나 cast_warning이 true이면 단정하지 말고 조명 안내를 포함하세요."
+        "시즌 점수가 비슷하거나 cast_warning이 true이면 단정하지 말고 조명 안내를 포함하세요. "
+        "톤 근거(tone_rationale)가 있으면 같은 계절 형제 톤과 비교한 요약을 그대로 따르고, "
+        "경계(boundary.is_close)이면 두 톤을 모두 언급하며 단정하지 마세요."
     )
 
 
@@ -373,6 +598,7 @@ def generate_explanation(
     cast_warning: bool = False,
     tone: str | None = None,
     tone_scores: dict[str, float] | None = None,
+    feature_scores: dict[str, float | None] | None = None,
 ) -> str:
     """HF가 설정되어 있으면 생성 결과를, 아니면 로컬 템플릿 해설을 반환한다."""
     local = local_explanation(
@@ -383,6 +609,7 @@ def generate_explanation(
         cast_warning,
         tone=tone,
         tone_scores=tone_scores,
+        feature_scores=feature_scores,
     )
     config = _hf_config()
     if config is None:
@@ -390,7 +617,28 @@ def generate_explanation(
 
     token, model, timeout = config
     try:
-        payload = _hf_payload(season, scores, features, palette, cast_warning)
+        rationale = (
+            _tone_rationale(
+                season,
+                tone,
+                features,
+                feature_scores,
+                tone_scores,
+                palette,
+            )
+            if tone
+            else None
+        )
+        payload = _hf_payload(
+            season,
+            scores,
+            features,
+            palette,
+            cast_warning,
+            tone=tone,
+            tone_scores=tone_scores,
+            tone_rationale=rationale,
+        )
         generated = _call_hf_model(payload, token, model, timeout)
         cleaned = _clean_hf_text(generated)
         if not cleaned:
