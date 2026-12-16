@@ -1,4 +1,5 @@
-const USE_MOCK = true;
+// 서버 없이 파일로 열었거나 주소에 ?mock 이 있으면 mock 결과 사용
+const USE_MOCK = location.protocol === "file:" || new URLSearchParams(location.search).has("mock");
 const API_BASE = "";
 
 const seasons = {
