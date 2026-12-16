@@ -3,7 +3,8 @@
 결과 JSON([4장](04-result-json.md) · [10.4](10-v2-12-tone.md)) 형식은 바꾸지 않는다. API를 하나 추가한다(11.3). 통합 브랜치는 `feat/v2-color-preview`이다. 각 트랙은 작업 시작 전 `git merge feat/v2-color-preview`를 실행하고, 총괄은 트랙 브랜치를 이 브랜치에 병합한 뒤 테스트가 통과하면 `main`에 병합한다. 소유 파일은 [1장](01-tracks.md)을 따르되, 이번 회차는 다음 예외를 둔다.
 - 트랙 A: 11.1, 11.3 (`toneai/explanation.py`, `toneai/face.py`의 `parse_cloth`, `server.py`의 `/api/cloth-mask`, `tests/test_server.py`, 이번에 한해 `tests/test_cloth.py`). `parse_face` 변경 금지.
 - 트랙 C: 11.2, 11.4 (`web/`).
-- (11.3을 트랙 C에 넘기려 했으나 트랙 A가 먼저 구현해 `774ce73`으로 병합했다. 이후 11.3 수정도 트랙 A가 한다.)
+- (11.3을 트랙 C에 넘기려 했으나 트랙 A가 먼저 구현해 `774ce73`으로 병합했다.)
+- 후속 수정(옷 크롭, 해설 조사, 색 이름 보강)은 트랙 C가 한다. 이번에 한해 트랙 C는 `toneai/face.py`(`parse_cloth`와 그 보조 함수만), `toneai/explanation.py`(색 이름 표와 조사 처리만), `tests/test_cloth.py`, 해설 테스트 파일을 수정할 수 있다. 트랙 A는 이 회차 동안 이 파일들을 수정하지 않는다.
 
 ## 11.1 해설의 색 표기 (`explanation.py`, 트랙 A)
 
