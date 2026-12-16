@@ -192,6 +192,16 @@ li::before {
 .dot { width: 26px; height: 26px; border-radius: 50%; }
 #features { display: flex; justify-content: space-around; text-align: center; font-size: 13px; color: var(--muted); }
 #features b { display: block; font-size: 17px; color: var(--ink); }
+.color-label { white-space: nowrap; margin-inline: .25em; font: .9em monospace; }
+.color-chip {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: .25em;
+  vertical-align: -.12em;
+  border-radius: 50%;
+  border: 1px solid #0002;
+}
 #explanation-text {
   margin: 0;
   color: #41403b;

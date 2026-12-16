@@ -46,7 +46,22 @@ function show(id) {
 
 function setExplanation(explanation) {
   const text = typeof explanation === "string" ? explanation.trim() : "";
-  $("#explanation-text").textContent = text;
+  const paragraph = $("#explanation-text");
+  paragraph.replaceChildren();
+  let offset = 0;
+  for (const match of text.matchAll(/\((#[0-9A-F]{6})\)/g)) {
+    paragraph.append(text.slice(offset, match.index));
+    const hex = match[1];
+    const label = append(paragraph, "span", "", "color-label");
+    const chip = append(label, "span", "", "color-chip");
+    chip.style.backgroundColor = hex;
+    chip.title = hex;
+    chip.setAttribute("role", "img");
+    chip.setAttribute("aria-label", hex);
+    label.append(hex);
+    offset = match.index + match[0].length;
+  }
+  paragraph.append(text.slice(offset));
   $("#explanation").hidden = text === "";
 }
 
