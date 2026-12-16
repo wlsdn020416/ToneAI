@@ -57,7 +57,7 @@
           "items": { "type": "number" }
         },
         "applied": { "type": "boolean" },
-        "strength": { "type": "number" },
+        "strength": { "type": "number", "enum": [0.0, 1.0] },
         "estimated_gain": {
           "type": "array",
           "minItems": 3,

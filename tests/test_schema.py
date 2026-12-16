@@ -104,6 +104,33 @@ def test_schema_rejects_invalid_white_balance(validator):
             validator.validate(bad_result)
 
 
+@pytest.mark.parametrize("strength", [0.0, 1.0])
+def test_schema_allows_valid_white_balance_strength(validator, strength):
+    from app import _mock_analyze
+
+    result = _mock_analyze(None)
+    result["white_balance"]["strength"] = strength
+    validator.validate(result)
+
+
+@pytest.mark.parametrize("strength", [0.5, -1.0])
+def test_schema_rejects_invalid_white_balance_strength(validator, strength):
+    from app import _mock_analyze
+
+    result = _mock_analyze(None)
+    result["white_balance"]["strength"] = strength
+    with pytest.raises(ValidationError):
+        validator.validate(result)
+
+
+def test_white_balance_is_optional(validator):
+    from app import _mock_analyze
+
+    result = _mock_analyze(None)
+    del result["white_balance"]
+    validator.validate(result)
+
+
 def test_schema_rejects_invalid_results(validator):
     from app import _mock_analyze
 
