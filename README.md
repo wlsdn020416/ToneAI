@@ -153,17 +153,37 @@ pytest -m "not slow"
 
 ---
 
-## 프로젝트 구조 (예정)
+## 프로젝트 구조
 
 ```
 ToneAI/
-├── app.py                # Gradio 웹 앱
+├── server.py               # FastAPI 서버 (웹 화면 + 분석 API)
+├── app.py                  # 개발용 Gradio 화면
 ├── toneai/
-│   ├── face.py           # 얼굴 검출 · 부위 분리
-│   ├── color.py          # 색 추출 · 보정 · Lab 분석
-│   ├── classifier.py     # 퍼스널 컬러 판정
-│   └── palette.py        # 시즌별 팔레트 · 드레이핑
-├── assets/               # 팔레트 데이터, 샘플 이미지
+│   ├── face.py             # 얼굴 검출 · 부위 분리
+│   ├── color.py            # 부위별 대표색 추출 · Lab 분석
+│   ├── whitebalance.py     # 화이트밸런스 보정
+│   ├── classifier.py       # 퍼스널 컬러 판정
+│   ├── palette.py          # 시즌별 팔레트
+│   └── pipeline.py         # 전체 분석 흐름
+├── web/                    # 사용자용 웹 화면 (HTML/CSS/JS)
+├── scripts/                # 확인 · 실험용 스크립트
+├── tests/                  # pytest
+├── docs/
+│   ├── SPEC.md             # 개발 명세서 (작업 분담, 인터페이스, 데이터 형식)
+│   └── result.schema.json  # 분석 결과 JSON Schema
+├── trouble/                # 트러블슈팅 기록
 ├── requirements.txt
 └── README.md
 ```
+
+## 개발 방식
+
+여러 AI 코딩 도구가 트랙을 나눠 병렬로 개발합니다. 분담과 규칙은 `docs/SPEC.md` 1장을 참고하세요.
+
+| 역할 | 도구 |
+|---|---|
+| 총괄 (명세, 검토, 병합) | Claude Code (Opus) |
+| 분석 엔진 + API 서버 | Claude Code (Sonnet) |
+| 팔레트 + Gradio + 테스트 | OpenCode |
+| 웹 프론트엔드 | Codex |

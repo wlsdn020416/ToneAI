@@ -9,23 +9,27 @@
 
 | 트랙 | 담당 | 브랜치 / 작업 폴더 | 소유 파일 |
 |---|---|---|---|
-| A. 분석 엔진 | Claude Code | `main` / `ToneAI/` | `toneai/face.py`, `toneai/color.py`, `toneai/classifier.py`, `toneai/pipeline.py`, `scripts/` |
-| B. 팔레트 + Gradio | OpenCode | `feat/palette-ui` / `ToneAI-ui/` | `toneai/palette.py`, `app.py` |
+| 총괄 (오케스트레이션) | Claude Code (Opus) | `main` / `ToneAI/` | `docs/SPEC.md`, `README.md`, `trouble/README.md`, 브랜치 병합 |
+| A. 분석 엔진 + API 서버 | Claude Code (Sonnet) | `feat/core` / `ToneAI-core/` | `toneai/face.py`, `toneai/color.py`, `toneai/classifier.py`, `toneai/pipeline.py`, `toneai/whitebalance.py`, `server.py`, `scripts/`, `tests/test_server.py`, `requirements.txt` |
+| B. 팔레트 + Gradio + 테스트 | OpenCode | `feat/palette-ui` / `ToneAI-ui/` | `toneai/palette.py`, `app.py`, `tests/` (test_server.py 제외), `docs/result.schema.json` |
 | C. 웹 프론트엔드 | Codex (Astra) | `feat/web` / `ToneAI-web/` | `web/` 폴더 전체 |
-| D. API 서버 + 테스트 | Claude Code | `main` / `ToneAI/` | `server.py`, `tests/`, `docs/result.schema.json` |
 
 규칙
-- 자기 소유 파일만 수정한다. 다른 트랙 파일이 필요하면 이 문서의 인터페이스를 보고 가짜(mock) 구현으로 대신한다.
+- 자기 소유 파일만 수정한다. 다른 트랙 파일이 필요하면 이 문서의 인터페이스를 보고 가짜(mock) 구현으로 대신하고, 수정이 필요하면 보고에 적어 총괄에게 요청한다.
 - `toneai/__init__.py`는 빈 파일로 둔다.
 - 이모티콘은 코드, 문서, UI 어디에도 쓰지 않는다.
-- 통합(브랜치 병합, mock 교체)은 트랙 A가 맡는다.
+- 작업 시작 전 `git merge main`으로 최신 상태를 받는다.
+- 작업이 끝나면 자기 브랜치에 커밋하고, 커밋 해시 · 바꾼 파일 · 확인한 내용을 보고한다. `main`에 직접 커밋하거나 병합하지 않는다 (병합은 총괄이 한다).
+- 데이터 형식(4장)이나 API(5장)를 바꿔야 하면 직접 바꾸지 말고 총괄에게 요청한다.
+- 해결에 시간이 걸린 문제, 예상과 다르게 동작한 것, 설계를 바꾼 결정은 `trouble/`에 문서로 남긴다 (9장).
 
-작업 폴더 만들기 (ToneAI 폴더에서 한 번만)
-```bash
-git worktree add ../ToneAI-ui  -b feat/palette-ui
-git worktree add ../ToneAI-web -b feat/web
+작업 폴더 (모두 만들어져 있음)
 ```
-(이미 `feat/palette-ui`를 만들었다면 그 줄은 건너뛰고, 그 폴더에서 `git merge main`으로 이 문서를 받는다.)
+ToneAI/       main             총괄
+ToneAI-core/  feat/core        트랙 A
+ToneAI-ui/    feat/palette-ui  트랙 B
+ToneAI-web/   feat/web         트랙 C
+```
 
 ---
 
@@ -105,7 +109,13 @@ def get_palette(season: str) -> Palette:
 
 ### 3.5 `toneai/pipeline.py` (트랙 A)
 ```python
-def analyze(image_rgb: np.ndarray) -> AnalysisResult: ...
+def analyze(image_rgb: np.ndarray, white_paper: bool = False) -> AnalysisResult: ...
+```
+
+### 3.6 `toneai/whitebalance.py` (트랙 A)
+```python
+def correct_white_balance(image_rgb, face_mask=None) -> tuple[np.ndarray, dict]:
+    """반환: (보정 이미지, {"method", "gain", "applied"}). pipeline이 white_paper 여부에 따라 적용 여부를 정한다."""
 ```
 
 ---
@@ -170,7 +180,7 @@ def analyze(image_rgb: np.ndarray) -> AnalysisResult: ...
 
 ---
 
-## 5. HTTP API (`server.py`, 트랙 D)
+## 5. HTTP API (`server.py`, 트랙 A)
 
 FastAPI, 기본 주소 `http://127.0.0.1:8000` (fastapi, uvicorn은 gradio 설치 시 함께 설치되어 있음)
 
@@ -227,9 +237,10 @@ web/
 
 ---
 
-## 7. 테스트 (`tests/`, 트랙 D)
+## 7. 테스트 (`tests/`, 트랙 B · `test_server.py`는 트랙 A)
 
-- pytest 사용 (`pip install pytest`, `requirements.txt`에는 트랙 A가 추가).
+- pytest 사용. 실행: `pytest -m "not slow"` (빠른 테스트), `pytest -m slow` (모델 사용).
+- **`main`에 병합하기 전 두 명령 모두 통과해야 한다.** 다른 트랙 변경으로 깨진 테스트는 보고에 적는다.
 - `docs/result.schema.json`: 4장 `AnalysisResult`와 실패 응답의 JSON Schema.
 - 필수 테스트
   - `test_schema.py`: `docs/SPEC.md` 4장 예시 JSON과 `web/mock/result.json`(있으면)이 스키마를 통과
@@ -241,11 +252,17 @@ web/
 
 ## 8. 완료 기준
 
-| 트랙 | 완료 기준 |
-|---|---|
-| A | 샘플 이미지로 `pipeline.analyze()`가 4장 형식의 JSON을 반환 |
-| B | `get_palette()` 4개 시즌 모두 3.4 형식 충족, `app.py`가 mock 결과로 화면 표시 |
-| C | `USE_MOCK = true`로 `web/index.html`을 브라우저에서 열어 전체 흐름(업로드 → 로딩 → 결과 → 다시 하기) 동작 |
-| D | `TONEAI_MOCK=1 uvicorn server:app`으로 `/`에서 웹 화면, `/api/analyze`에서 mock 결과 반환, `pytest -m "not slow"` 통과 |
+- 각 작업 지시에 적힌 완료 기준을 따른다.
+- 공통: `pytest -m "not slow"`, `pytest -m slow` 통과, 자기 브랜치에 커밋, 보고 (커밋 해시 · 바꾼 파일 · 확인 내용 · 남은 문제).
+- 병합은 총괄이 검토 후 `main`에 한다.
 
-작업이 끝나면 각자 브랜치에 커밋하고 알린다. 트랙 A가 `main`에 병합하고 mock을 실제 연결로 바꾼다.
+---
+
+## 9. 트러블슈팅 문서 (`trouble/`)
+
+문제를 해결했거나 설계를 바꿨으면 `trouble/`에 문서를 남긴다. 누구나 작성할 수 있다 (자기 브랜치에서).
+
+- 파일 이름: `NNN-짧은-설명.md` (번호는 `trouble/README.md` 목록의 다음 번호. 브랜치끼리 번호가 겹치면 병합 시 총괄이 조정)
+- 형식: `trouble/TEMPLATE.md`
+- 목록(`trouble/README.md`)은 총괄이 병합 시 갱신한다. 각 트랙은 문서 파일만 추가한다.
+- 대상 예: 원인 찾기 어려웠던 버그, 라이브러리 버전 문제, 성능 문제, 실험으로 정한 설계 결정
