@@ -329,6 +329,16 @@ web/
 - `classify()` 반환: `{"season", "scores", "tone", "tone_scores", "features"}`. 반올림 규칙은 기존과 같다 (`scores` · `tone_scores` 각각 합계가 정확히 1.0이 되도록 1위에 오차를 몰아준다).
 - `calibration.json`의 `PROTOTYPES` 키는 12개 ToneId다. 4계절 키만 있는 예전 파일을 읽으면 기본 12톤 기준점을 쓰고 경고를 남긴다.
 - 기본 기준점은 추정치다. 조건: (1) 각 계절 3톤의 평균이 v1 계절 기준점과 비슷해서, astronaut 사진의 `season` 판정이 v1과 같다. (2) 특징을 한 방향으로 바꾸면 톤이 표의 방향대로 단조롭게 바뀐다 (예: 봄 범위에서 lightness를 올리면 `spring_light` 확률이 증가). (3) 각 톤 기준점을 그대로 입력하면 P(톤 | 계절)이 0.6 이상이다. 이를 위해 `TONE_TEMPERATURE`와 같은 계절 안 기준점 간격(계절 평균은 유지)을 함께 조정하되, 합성 데이터의 톤 정확도와 log-loss로 과도하게 날카롭지 않은지 확인한다.
+- (4) 같은 계절 3톤의 기준점은 아래 순서를 지키고, 순서상 이웃한 값끼리 0.15 이상 차이 난다. 순서는 9장 기록 009의 팔레트 평균 L* · C* 순서와 같아서, 판정 톤과 추천 팔레트의 밝기 · 채도 방향이 일치한다.
+
+  | 계절 | lightness | chroma | contrast |
+  |---|---|---|---|
+  | 봄 | light > true > bright | bright > true > light | light가 가장 낮음 |
+  | 여름 | light > true > mute | true > light > mute | light가 가장 낮음 |
+  | 가을 | mute > true > deep | true > deep > mute | deep이 가장 높음 |
+  | 겨울 | bright > true > deep | bright > true > deep | bright가 가장 낮음 |
+
+  탐색 도구(`calibrate.py --fit`)도 이 순서를 제약으로 지킨다. 합성 데이터는 기준점에서 만들어지므로 합성 정확도는 순서의 타당성을 보여주지 않는다.
 - 해설의 톤 경계 판단(1 · 2위 톤 차이)은 P(톤 | 계절) 기준으로 한다.
 
 ### 10.3 팔레트 (`palette.py`)
