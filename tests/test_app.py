@@ -1,6 +1,47 @@
 from copy import deepcopy
 
 from app import _mock_analyze, render_result
+from toneai.palette import get_palette
+
+
+def test_render_result_shows_tone_title_season_and_tone_bars():
+    result = _mock_analyze(None)
+
+    output = render_result(result)
+
+    assert "진단 결과: 봄 웜 라이트" in output
+    assert '<p class="season-label">봄 웜</p>' in output
+    assert "세부 톤 확률" in output
+    assert "봄 웜 브라이트" in output
+    assert "봄 웜 트루" in output
+    assert "여름 쿨 뮤트" not in output
+    assert output.index("봄 웜 라이트") < output.index("봄 웜 트루") < output.index("봄 웜 브라이트")
+    assert "<h4>시즌 확률</h4>" in output
+
+
+def test_render_result_uses_tone_palette():
+    result = _mock_analyze(None)
+
+    output = render_result(result)
+
+    tone_palette = get_palette("spring_light")
+    season_palette = get_palette("spring_warm")
+    assert tone_palette["best"][0] in output
+    assert season_palette["best"][0] not in output
+
+
+def test_render_result_legacy_without_tone_falls_back_to_v1():
+    result = _mock_analyze(None)
+    del result["tone"]
+    del result["tone_scores"]
+    result["palette"] = get_palette("spring_warm")
+
+    output = render_result(result)
+
+    assert "진단 결과: 봄 웜" in output
+    assert "세부 톤 확률" not in output
+    assert 'class="season-label"' not in output
+    assert get_palette("spring_warm")["best"][0] in output
 
 
 def test_render_result_shows_explanation_after_palette_and_warning():
