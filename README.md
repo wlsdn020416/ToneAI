@@ -108,7 +108,9 @@ flowchart TD
     E --> F["부위별 Lab 대표색 추출"]
     F --> G["12톤 · 4계절 점수 계산과 톤 팔레트"]
     G --> H["로컬 한국어 해설 또는 선택적 HF 해설"]
-    H --> I["분석 결과 · 팔레트 · 가상 드레이핑 표시"]
+    H --> I["분석 결과 · 팔레트 표시"]
+    I --> J["FastAPI /api/cloth-mask 옷 영역 분할"]
+    J --> K["팔레트 색으로 상의 다시 칠하기 · 원본 비교"]
 ```
 
 ## 실행 화면
@@ -160,6 +162,7 @@ flowchart TD
 | 008 | [12톤 계층 판정과 기준점 평균 보존](trouble/008-12-tone-classification.md) | 설계 결정 | 결정 |
 | 009 | [12톤 팔레트를 Lab 통계로 구별되게 정한 기준](trouble/009-palette-12-tone.md) | 설계 결정 | 결정 |
 | 010 | [톤 판정 근거는 형제 톤 비교와 경계 기준값으로 만든다](trouble/010-tone-explanation-rationale.md) | 설계 결정 | 결정 |
+| 011 | [옷 마스크가 크롭 경계에서 잘린 문제와 옷 분할을 별도 요청으로 분리한 이유](trouble/011-cloth-mask-crop.md) | 옷 영역 | 해결 |
 
 [트러블슈팅 기록 작성 규칙과 전체 목록](trouble/README.md)
 

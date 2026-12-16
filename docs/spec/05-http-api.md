@@ -9,7 +9,8 @@ FastAPI, 기본 주소 `http://127.0.0.1:8000` (fastapi, uvicorn은 gradio 설�
 | 메서드 | 경로 | 요청 | 응답 |
 |---|---|---|---|
 | POST | `/api/analyze` | `multipart/form-data`, 필드 `image` (jpg/png, 최대 10MB), 선택 필드 `white_paper` (`true`/`false`, 기본 `false`: 흰 종이를 함께 촬영했는지) | `AnalysisResult` JSON |
-| GET | `/api/palettes/{season}` | - | `Palette` JSON |
+| POST | `/api/cloth-mask` | `multipart/form-data`, 필드 `image` (v2.1, [11.3](11-v2-1-color-preview.md)) | 옷 마스크 JSON |
+| GET | `/api/palettes/{id}` | - (SeasonId 또는 ToneId, v2, [10.5](10-v2-12-tone.md)) | `Palette` JSON |
 | GET | `/api/health` | - | `{"ok": true}` |
 | GET | `/` | - | `web/index.html` 정적 제공 |
 
