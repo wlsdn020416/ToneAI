@@ -68,10 +68,27 @@ def _mock_analyze(image, white_paper: bool = False) -> dict:
             "estimated_gain": list(estimated_gain),
             "cast_warning": True,
         }
+    tone = "spring_light"
+    tone_scores = {
+        "spring_light": 0.31,
+        "spring_true": 0.16,
+        "autumn_mute": 0.12,
+        "spring_bright": 0.11,
+        "autumn_true": 0.09,
+        "autumn_deep": 0.06,
+        "summer_light": 0.05,
+        "summer_true": 0.03,
+        "summer_mute": 0.02,
+        "winter_bright": 0.02,
+        "winter_true": 0.02,
+        "winter_deep": 0.01,
+    }
     return {
         "ok": True,
         "season": season,
         "scores": scores,
+        "tone": tone,
+        "tone_scores": tone_scores,
         "colors": {
             "skin": {
                 "hex": "#E3B9A0",
@@ -113,7 +130,7 @@ def _mock_analyze(image, white_paper: bool = False) -> dict:
             "chroma": "high",
             "contrast": "medium",
         },
-        "palette": get_palette(season),
+        "palette": get_palette(tone),
         "explanation": None,
         "white_balance": white_balance,
     }
@@ -184,8 +201,7 @@ def _render_features(features: dict) -> str:
     return "".join(items)
 
 
-def _render_scores(scores: dict, season: str) -> str:
-    ordered = sorted(scores.items(), key=lambda item: float(item[1] or 0.0), reverse=True)
+def _render_prob_rows(ordered, active_key: str) -> str:
     rows = []
     for key, value in ordered:
         try:
@@ -193,7 +209,7 @@ def _render_scores(scores: dict, season: str) -> str:
         except (ValueError, KeyError):
             name = key
         pct = max(0.0, min(100.0, float(value or 0.0) * 100.0))
-        active = " active" if key == season else ""
+        active = " active" if key == active_key else ""
         rows.append(
             f'<div class="prob-row{active}">'
             f'<div class="prob-name">{html.escape(str(name))}</div>'
@@ -202,6 +218,26 @@ def _render_scores(scores: dict, season: str) -> str:
             f"</div>"
         )
     return "".join(rows)
+
+
+def _render_scores(scores: dict, season: str) -> str:
+    ordered = sorted(scores.items(), key=lambda item: float(item[1] or 0.0), reverse=True)
+    return _render_prob_rows(ordered, season)
+
+
+def _render_tone_scores(tone_scores: dict, season: str, tone: str) -> str:
+    matching = []
+    for key, value in tone_scores.items():
+        try:
+            palette = get_palette(key)
+        except (ValueError, KeyError):
+            continue
+        if palette.get("season") == season:
+            matching.append((key, value))
+    if not matching:
+        return ""
+    ordered = sorted(matching, key=lambda item: float(item[1] or 0.0), reverse=True)
+    return _render_prob_rows(ordered, tone)
 
 
 def _white_balance_warning(white_balance) -> str:
@@ -251,6 +287,7 @@ def _style() -> str:
     .result { color: #1f2328; }
     .result h3 { margin: 0 0 4px; }
     .result h4 { margin: 0 0 8px; font-size: 14px; color: #57606a; }
+    .result .season-label { margin: 0 0 8px; font-size: 13px; color: #57606a; }
     .result .desc { margin: 0 0 20px; color: #57606a; }
     .result .block { margin-bottom: 24px; }
     .result .parts { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -294,14 +331,40 @@ def render_result(result: dict) -> str:
         )
 
     season = result.get("season", "")
-    palette = result.get("palette") or get_palette(season)
-    season_name = html.escape(palette.get("name", season))
+    tone = result.get("tone")
+    palette = result.get("palette")
+    if not palette:
+        palette = get_palette(tone if tone else season)
+    title_name = html.escape(str(palette.get("name", tone or season)))
+    if tone:
+        try:
+            season_name = html.escape(get_palette(season)["name"])
+        except (ValueError, KeyError):
+            season_name = html.escape(season)
+        title_block = (
+            f"<h3>진단 결과: {title_name}</h3>"
+            f'<p class="season-label">{season_name}</p>'
+        )
+    else:
+        title_block = f"<h3>진단 결과: {title_name}</h3>"
     description = html.escape(str(palette.get("description", "")))
     colors = result.get("colors") or {}
     features = result.get("features") or {}
     scores = result.get("scores") or {}
+    tone_scores = result.get("tone_scores")
     explanation = result.get("explanation")
     white_balance = result.get("white_balance")
+
+    tone_block = ""
+    if tone and isinstance(tone_scores, dict):
+        tone_rows = _render_tone_scores(tone_scores, season, tone)
+        if tone_rows:
+            tone_block = (
+                '<div class="block">'
+                "<h4>세부 톤 확률</h4>"
+                f"{tone_rows}"
+                "</div>"
+            )
 
     palette_sections = []
     for key, title in PALETTE_SECTIONS:
@@ -317,7 +380,7 @@ def render_result(result: dict) -> str:
 <div class="result">
   {_style()}
   <div class="block">
-    <h3>진단 결과: {season_name}</h3>
+    {title_block}
     {_white_balance_warning(white_balance)}
     <p class="desc">{description}</p>
   </div>
@@ -333,6 +396,7 @@ def render_result(result: dict) -> str:
     <h4>시즌 확률</h4>
     {_render_scores(scores, season)}
   </div>
+  {tone_block}
   <div class="block">
     <h4>추천 팔레트</h4>
     {''.join(palette_sections)}

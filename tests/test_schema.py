@@ -58,7 +58,7 @@ def test_schema_rejects_missing_required_fields(validator):
     from app import _mock_analyze
 
     result = _mock_analyze(None)
-    for field in ("ok", "season", "scores", "colors", "features", "palette", "explanation"):
+    for field in ("ok", "season", "scores", "tone", "tone_scores", "colors", "features", "palette", "explanation"):
         missing = deepcopy(result)
         del missing[field]
         with pytest.raises(ValidationError):
@@ -121,6 +121,43 @@ def test_schema_rejects_invalid_white_balance_strength(validator, strength):
     result["white_balance"]["strength"] = strength
     with pytest.raises(ValidationError):
         validator.validate(result)
+
+
+def test_schema_rejects_ok_result_without_tone(validator):
+    from app import _mock_analyze
+
+    result = _mock_analyze(None)
+    missing_tone = deepcopy(result)
+    del missing_tone["tone"]
+    assert missing_tone["ok"] is True
+    with pytest.raises(ValidationError):
+        validator.validate(missing_tone)
+
+    missing_tone_scores = deepcopy(result)
+    del missing_tone_scores["tone_scores"]
+    with pytest.raises(ValidationError):
+        validator.validate(missing_tone_scores)
+
+
+def test_schema_rejects_invalid_tone_values(validator):
+    from app import _mock_analyze
+
+    result = _mock_analyze(None)
+
+    bad_tone = deepcopy(result)
+    bad_tone["tone"] = "spring_medium"
+    with pytest.raises(ValidationError):
+        validator.validate(bad_tone)
+
+    missing_tone_score = deepcopy(result)
+    del missing_tone_score["tone_scores"]["winter_deep"]
+    with pytest.raises(ValidationError):
+        validator.validate(missing_tone_score)
+
+    bad_palette_id = deepcopy(result)
+    bad_palette_id["palette"]["id"] = "spring_medium"
+    with pytest.raises(ValidationError):
+        validator.validate(bad_palette_id)
 
 
 def test_white_balance_is_optional(validator):

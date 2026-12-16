@@ -6,10 +6,15 @@ pytestmark = pytest.mark.slow
 
 def test_pipeline_analyze_passes_schema(validator):
     pipeline = pytest.importorskip("toneai.pipeline")
+    palette = pytest.importorskip("toneai.palette")
     from skimage import data
 
     result = pipeline.analyze(data.astronaut())
     validator.validate(result)
+    assert result["tone"] in palette.TONES
+    assert palette.get_palette(result["tone"])["season"] == result["season"]
+    assert result["palette"]["id"] == result["tone"]
+    assert result["palette"]["season"] == result["season"]
 
 
 def test_pipeline_solid_image_raises_face_not_found():
