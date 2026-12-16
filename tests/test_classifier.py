@@ -102,7 +102,35 @@ def test_season_scores_equal_sum_of_member_tone_scores():
             for tone in classifier.TONES
             if classifier.TONE_SEASON[tone] == season
         )
-        assert result["scores"][season] == pytest.approx(expected, abs=0.01)
+        assert result["scores"][season] == pytest.approx(expected, abs=1e-9)
+
+    feats = classifier.compute_features(SAMPLE_COLORS)
+    raw_seasons = classifier.season_scores(feats)
+    raw_tones = classifier.tone_scores(feats)
+    for season in classifier.SEASONS:
+        expected = sum(
+            raw_tones[tone]
+            for tone in classifier.TONES
+            if classifier.TONE_SEASON[tone] == season
+        )
+        assert raw_seasons[season] == pytest.approx(expected, abs=1e-12)
+
+
+def test_prototype_conditional_probability_at_least_point_six():
+    calibration = classifier.current_calibration()
+    prototypes = calibration["PROTOTYPES"]
+    for tone in classifier.TONES:
+        conditional = classifier.tone_conditional_scores(
+            prototypes[tone], calibration
+        )
+        for season in classifier.SEASONS:
+            season_tones = [
+                item
+                for item in classifier.TONES
+                if classifier.TONE_SEASON[item] == season
+            ]
+            assert sum(conditional[item] for item in season_tones) == pytest.approx(1.0)
+        assert conditional[tone] >= 0.6
 
 
 def test_tone_with_missing_features_still_belongs_to_season():
@@ -200,4 +228,33 @@ def test_legacy_four_season_calibration_uses_default_12_tone_and_warns(tmp_path,
 
     assert loaded["PROTOTYPES"] == classifier.default_calibration()["PROTOTYPES"]
     assert list(loaded["PROTOTYPES"]) == classifier.TONES
+    assert (
+        loaded["TONE_TEMPERATURE"]
+        == classifier.default_calibration()["TONE_TEMPERATURE"]
+    )
     assert any("legacy" in record.getMessage() for record in caplog.records)
+
+
+def test_calibration_without_tone_temperature_uses_default(tmp_path):
+    raw = classifier.default_calibration()
+    raw.pop("TONE_TEMPERATURE")
+    raw["PROTOTYPES"] = {
+        tone: dict(values) for tone, values in raw["PROTOTYPES"].items()
+    }
+    raw = {
+        **raw,
+        **{
+            key: list(raw[key]) if isinstance(raw[key], tuple) else raw[key]
+            for key in classifier.REF_KEYS
+        },
+    }
+    path = tmp_path / "calibration.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+
+    loaded = classifier.load_calibration(path)
+
+    assert (
+        loaded["TONE_TEMPERATURE"]
+        == classifier.default_calibration()["TONE_TEMPERATURE"]
+    )
+    assert loaded["PROTOTYPES"] == classifier.default_calibration()["PROTOTYPES"]

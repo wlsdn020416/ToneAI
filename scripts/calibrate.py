@@ -459,10 +459,7 @@ def samples_from_rows(rows: list[dict]) -> list[dict]:
 def _predict(colors: dict, calibration: dict) -> tuple[str, str, dict, dict]:
     feats = classifier.compute_features(colors, calibration)
     t_scores = classifier.tone_scores(feats, calibration)
-    s_scores = {
-        season: sum(t_scores[tone] for tone in TONES if TONE_SEASON[tone] == season)
-        for season in SEASONS
-    }
+    s_scores = classifier.season_scores(feats, calibration)
     season = max(s_scores, key=s_scores.get)
     season_tones = [tone for tone in TONES if TONE_SEASON[tone] == season]
     tone = max(season_tones, key=lambda candidate: t_scores[candidate])
@@ -559,6 +556,12 @@ def _perturb(calibration: dict, rng: random.Random, scale_factor: float) -> dict
     if rng.random() < 0.5:
         temp = candidate["TEMPERATURE"] * math.exp(rng.uniform(-0.4, 0.4) * scale_factor)
         candidate["TEMPERATURE"] = _clamp(temp, (0.05, 3.0))
+
+    if rng.random() < 0.5:
+        tone_temp = candidate["TONE_TEMPERATURE"] * math.exp(
+            rng.uniform(-0.4, 0.4) * scale_factor
+        )
+        candidate["TONE_TEMPERATURE"] = _clamp(tone_temp, (0.02, 1.0))
     return candidate
 
 
@@ -586,6 +589,14 @@ def _coordinate_search(calibration: dict, samples: list[dict]) -> dict:
                 )
             )
         specs.append(("temp", None, max(cal["TEMPERATURE"] * 0.3, 0.02), (0.05, 3.0)))
+        specs.append(
+            (
+                "tone_temp",
+                None,
+                max(cal["TONE_TEMPERATURE"] * 0.3, 0.01),
+                (0.02, 1.0),
+            )
+        )
         return specs
 
     def apply_step(candidate: dict, spec, delta: float) -> None:
@@ -606,6 +617,10 @@ def _coordinate_search(calibration: dict, samples: list[dict]) -> dict:
             candidate["WEIGHTS"][target] = _clamp(value, bounds)
         elif kind == "temp":
             candidate["TEMPERATURE"] = _clamp(candidate["TEMPERATURE"] + delta, bounds)
+        elif kind == "tone_temp":
+            candidate["TONE_TEMPERATURE"] = _clamp(
+                candidate["TONE_TEMPERATURE"] + delta, bounds
+            )
 
     for _ in range(3):
         improved = False
@@ -766,6 +781,9 @@ def _serialize_calibration(calibration: dict) -> dict:
         feature: round(float(calibration["WEIGHTS"][feature]), 4) for feature in FEATURES
     }
     output["TEMPERATURE"] = round(float(calibration["TEMPERATURE"]), 4)
+    output["TONE_TEMPERATURE"] = round(
+        float(calibration["TONE_TEMPERATURE"]), 4
+    )
     return output
 
 

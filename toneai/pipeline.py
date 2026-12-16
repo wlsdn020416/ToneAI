@@ -8,7 +8,7 @@ import time
 import cv2
 import numpy as np
 
-from .classifier import classify, compute_features
+from .classifier import classify, compute_features, tone_conditional_scores
 from .color import extract_colors
 from .explanation import generate_explanation
 from .face import parse_face
@@ -104,6 +104,7 @@ def analyze(image_rgb: np.ndarray, white_paper: bool = False) -> dict:
     stage = time.perf_counter()
     result = classify(colors)
     feature_scores = compute_features(colors)
+    conditional_scores = tone_conditional_scores(feature_scores)
     logger.debug("timing stage=classify elapsed=%.3fs", time.perf_counter() - stage)
 
     stage = time.perf_counter()
@@ -117,6 +118,7 @@ def analyze(image_rgb: np.ndarray, white_paper: bool = False) -> dict:
         tone=result["tone"],
         tone_scores=result["tone_scores"],
         feature_scores=feature_scores,
+        tone_conditional_scores=conditional_scores,
     )
     logger.debug("timing stage=explanation elapsed=%.3fs", time.perf_counter() - stage)
     logger.debug("timing stage=total elapsed=%.3fs", time.perf_counter() - started)
