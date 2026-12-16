@@ -269,3 +269,87 @@ web/
 - 형식: `trouble/TEMPLATE.md`
 - 목록(`trouble/README.md`)은 총괄이 병합 시 갱신한다. 각 트랙은 문서 파일만 추가한다.
 - 대상 예: 원인 찾기 어려웠던 버그, 라이브러리 버전 문제, 성능 문제, 실험으로 정한 설계 결정
+
+---
+
+## 10. v2: 12톤 분류 (`feat/v2-12-tone`)
+
+4계절 판정을 유지한 채 계절별 하위 톤 3개, 모두 12톤을 추가한다. **기존 필드는 그대로 두고 새 필드만 더한다**(하위 호환). 이 장이 3 · 4 · 5 · 6장과 다르면 이 장이 우선한다.
+
+진행 방식: 이 작업은 예외적으로 한 작업자가 `feat/v2-12-tone` 브랜치에서 트랙 A · B · C 파일을 함께 수정한다. 총괄이 검토하고 병합한다.
+
+### 10.1 톤 목록
+
+| ToneId | 표시 이름 | season | 특징 방향 |
+|---|---|---|---|
+| `spring_light` | 봄 웜 라이트 | `spring_warm` | 밝음, 중간 채도, 낮은 대비 |
+| `spring_bright` | 봄 웜 브라이트 | `spring_warm` | 높은 채도, 중간 이상 대비 |
+| `spring_true` | 봄 웜 트루 | `spring_warm` | 봄의 전형 (밝고 선명) |
+| `summer_light` | 여름 쿨 라이트 | `summer_cool` | 아주 밝음, 낮은 대비 |
+| `summer_true` | 여름 쿨 트루 | `summer_cool` | 여름의 전형 (밝고 부드러움) |
+| `summer_mute` | 여름 쿨 뮤트 | `summer_cool` | 낮은 채도, 중간 명도 |
+| `autumn_mute` | 가을 웜 뮤트 | `autumn_warm` | 낮은 채도, 중간 명도 |
+| `autumn_true` | 가을 웜 트루 | `autumn_warm` | 가을의 전형 (차분하고 깊음) |
+| `autumn_deep` | 가을 웜 딥 | `autumn_warm` | 어두움, 중간 이상 대비 |
+| `winter_true` | 겨울 쿨 트루 | `winter_cool` | 겨울의 전형 (선명, 높은 대비) |
+| `winter_bright` | 겨울 쿨 브라이트 | `winter_cool` | 아주 선명, 비교적 밝음 |
+| `winter_deep` | 겨울 쿨 딥 | `winter_cool` | 어두움, 높은 대비 |
+
+- 목록 순서는 위 표 순서로 고정한다. `classifier.TONES`, `palette.TONES`가 같은 순서를 쓴다.
+- `classifier.TONE_SEASON: dict[ToneId, SeasonId]`로 톤의 소속 시즌을 얻는다.
+
+### 10.2 판정 규칙 (`classifier.py`)
+
+- 기준점(`PROTOTYPES`)을 12개 톤에 둔다. 특징 공간(undertone, lightness, chroma, contrast)과 거리 · softmax 계산 방식은 그대로다.
+- `tone_scores` = 12톤 softmax 확률 (합계 1.0).
+- `scores`(4계절) = 소속 톤 확률의 합. `season` = `scores` 1위.
+- `tone` = `season`에 속한 3개 톤 중 확률 1위 (계층 판정). 따라서 `tone`은 항상 `season`에 속한다. `tone_scores` 전체 1위와 다를 수 있다.
+- `classify()` 반환: `{"season", "scores", "tone", "tone_scores", "features"}`. 반올림 규칙은 기존과 같다 (`scores` · `tone_scores` 각각 합계가 정확히 1.0이 되도록 1위에 오차를 몰아준다).
+- `calibration.json`의 `PROTOTYPES` 키는 12개 ToneId다. 4계절 키만 있는 예전 파일을 읽으면 기본 12톤 기준점을 쓰고 경고를 남긴다.
+- 기본 기준점은 추정치다. 조건: (1) 각 계절 3톤의 평균이 v1 계절 기준점과 비슷해서, astronaut 사진의 `season` 판정이 v1과 같다. (2) 특징을 한 방향으로 바꾸면 톤이 표의 방향대로 단조롭게 바뀐다 (예: 봄 범위에서 lightness를 올리면 `spring_light` 확률이 증가).
+
+### 10.3 팔레트 (`palette.py`)
+
+- `TONES`(10.1 순서)를 추가하고, `get_palette(id)`는 ToneId 12개와 SeasonId 4개를 모두 받는다. 그 밖의 값은 `ValueError`.
+  - ToneId: 톤 전용 팔레트. SeasonId: v1의 4계절 팔레트를 그대로 돌려준다.
+- `Palette`에 `season` 필드(SeasonId)를 추가한다. 4계절 팔레트는 `season == id`이다. 색 개수(best 12, worst 6, lip 4, hair 4)와 hex 형식은 3.4와 같다.
+- 같은 시즌 3톤의 팔레트는 서로 구별되어야 한다 (라이트는 밝은 색, 뮤트는 회색 기가 섞인 색, 딥은 어두운 색 위주).
+
+### 10.4 결과 JSON 추가 필드
+
+```json
+{
+  "season": "spring_warm",
+  "scores": {"spring_warm": 0.58, "autumn_warm": 0.27, "summer_cool": 0.10, "winter_cool": 0.05},
+  "tone": "spring_light",
+  "tone_scores": {"spring_light": 0.31, "spring_true": 0.17, "autumn_mute": 0.12, "spring_bright": 0.10, "...": "12개 모두"},
+  "palette": {"id": "spring_light", "season": "spring_warm", "name": "봄 웜 라이트", "...": "3.4 형식"}
+}
+```
+
+- `tone`: ToneId, 항상 `season`에 속한다. `tone_scores`: 12톤 모두 포함, 합계 1.0, 키 순서는 확률 높은 순.
+- `palette`는 `tone`의 팔레트다 (`palette.id == tone`, `palette.season == season`).
+- 분석 결과(`ok: true`)에서 `tone`, `tone_scores`는 필수다. 스키마와 `web/mock/result.json`, 4장 예시를 함께 갱신한다.
+- `explanation` 로컬 문장은 톤 이름과 그 톤을 고른 근거(명도 · 채도 · 대비 중 두드러진 특징)를 포함한다.
+
+### 10.5 API
+
+- `GET /api/palettes/{id}`: ToneId 또는 SeasonId. 알 수 없으면 404.
+- `POST /api/analyze`는 요청 형식이 같고, 응답에 10.4 필드가 추가된다. mock 응답도 10.4 형식을 따른다.
+
+### 10.6 화면 (web, Gradio)
+
+- 결과 제목은 톤 이름 (예: "봄 웜 라이트"), 그 아래에 계절 이름을 작게 표시한다.
+- 시즌 확률 막대 4개는 그대로 두고, 그 아래에 진단 시즌에 속한 3개 톤의 확률 막대를 추가한다 (`tone_scores`에서 해당 3개를 높은 순으로).
+- 팔레트는 톤 팔레트를 표시한다.
+- `tone`이 없는 예전 응답이 와도 v1처럼 동작해야 한다 (톤 영역 숨김, 제목은 시즌 이름).
+
+### 10.7 보정 도구 (`scripts/calibrate.py`)
+
+- `data/labeled/<id>/`의 `<id>`로 SeasonId와 ToneId를 모두 받는다. 정확도는 계절 단위(모든 사진)와 톤 단위(ToneId 라벨 사진만)로 나눠 출력한다.
+- `--synthetic`은 12톤 가짜 데이터를 만든다. `--fit`은 12톤 기준점을 탐색한다.
+
+### 10.8 테스트
+
+- 기존 테스트는 모두 통과해야 한다 (필요한 만큼만 갱신).
+- 추가: 12톤 팔레트 형식, `classify()`의 `tone ∈ season`, 두 점수 합계 1.0, 계절 점수 = 톤 점수 합(반올림 오차 이내), 10.2 단조성, `/api/palettes/{tone}`, 스키마 필수 필드.
