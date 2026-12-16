@@ -356,11 +356,18 @@ def test_health(client):
 
 
 def test_analyze_mock(client):
+    from toneai.classifier import SEASONS, TONES
+
     r = client.post("/api/analyze", files={"image": ("a.png", _png(), "image/png")})
     assert r.status_code == 200
     body = r.json()
     assert body["ok"] is True
-    assert set(body["scores"]) == {"spring_warm", "summer_cool", "autumn_warm", "winter_cool"}
+    assert set(body["scores"]) == set(SEASONS)
+    assert body["tone"] in TONES
+    assert set(body["tone_scores"]) == set(TONES)
+    assert sum(body["tone_scores"].values()) == pytest.approx(1.0)
+    assert body["palette"]["id"] == body["tone"]
+    assert body["palette"]["season"] == body["season"]
 
 
 def test_analyze_not_image(client):
@@ -376,10 +383,14 @@ def test_analyze_too_large(client):
     assert r.json()["error"] == "invalid_image"
 
 
-def test_palette(client):
-    r = client.get("/api/palettes/winter_cool")
+@pytest.mark.parametrize(
+    "palette_id",
+    ["winter_cool", "spring_light", "summer_mute", "autumn_deep", "winter_bright"],
+)
+def test_palette(client, palette_id):
+    r = client.get(f"/api/palettes/{palette_id}")
     assert r.status_code == 200
-    assert r.json()["id"] == "winter_cool"
+    assert r.json()["id"] == palette_id
     assert client.get("/api/palettes/nope").status_code == 404
 
 
