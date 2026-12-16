@@ -134,6 +134,21 @@ def correct_white_balance(image_rgb, face_mask=None) -> tuple[np.ndarray, dict]:
     "summer_cool": 0.10,
     "winter_cool": 0.05
   },
+  "tone": "spring_light",
+  "tone_scores": {
+    "spring_light": 0.31,
+    "spring_true": 0.16,
+    "autumn_mute": 0.12,
+    "spring_bright": 0.11,
+    "autumn_true": 0.09,
+    "autumn_deep": 0.06,
+    "summer_light": 0.05,
+    "summer_true": 0.03,
+    "summer_mute": 0.02,
+    "winter_bright": 0.02,
+    "winter_true": 0.02,
+    "winter_deep": 0.01
+  },
   "colors": {
     "skin": {"hex": "#E3B9A0", "rgb": [227, 185, 160], "lab": [78.4, 10.2, 17.9], "lightness": 78.4, "chroma": 20.6, "hue": 60.3},
     "hair": {"hex": "#3A2A22", "rgb": [58, 42, 34], "lab": [19.2, 5.1, 7.9], "lightness": 19.2, "chroma": 9.4, "hue": 57.2},
@@ -148,9 +163,10 @@ def correct_white_balance(image_rgb, face_mask=None) -> tuple[np.ndarray, dict]:
     "contrast": "medium"
   },
   "palette": {
-    "id": "spring_warm",
-    "name": "봄 웜",
-    "description": "밝고 생기 있는 색이 잘 어울립니다. 노란 기가 도는 따뜻한 색으로 얼굴이 화사해 보입니다.",
+    "id": "spring_light",
+    "season": "spring_warm",
+    "name": "봄 웜 라이트",
+    "description": "밝고 부드러운 웜 컬러가 잘 어울립니다. 노란 기가 도는 연한 색으로 얼굴이 화사해 보입니다.",
     "best":  ["#FF8C69", "#FFB347", "#F5DEB3", "#98D98E", "#40E0D0", "#FFD700", "#FA8072", "#F4A460", "#ADFF2F", "#FFDAB9", "#E9967A", "#87CEEB"],
     "worst": ["#000000", "#2F4F4F", "#800080", "#708090", "#191970", "#C0C0C0"],
     "lip":   ["#FF7F50", "#FA8072", "#E9967A", "#FF6347"],
@@ -276,7 +292,11 @@ web/
 
 4계절 판정을 유지한 채 계절별 하위 톤 3개, 모두 12톤을 추가한다. **기존 필드는 그대로 두고 새 필드만 더한다**(하위 호환). 이 장이 3 · 4 · 5 · 6장과 다르면 이 장이 우선한다.
 
-진행 방식: 이 작업은 예외적으로 한 작업자가 `feat/v2-12-tone` 브랜치에서 트랙 A · B · C 파일을 함께 수정한다. 총괄이 검토하고 병합한다.
+진행 방식: 1장 소유 파일 분담을 그대로 따른다. 이 장이 들어 있는 통합 브랜치는 `feat/v2-12-tone`이다. 각 트랙은 작업 시작 전 `git merge main` 대신 `git merge feat/v2-12-tone`을 실행한다. 총괄은 트랙 브랜치를 `feat/v2-12-tone`에 병합하고, 세 트랙이 모두 들어오고 테스트가 통과하면 `main`에 병합한다.
+- 트랙 A: `classifier.py`, `calibration.json`, `pipeline.py`, `explanation.py`, `server.py`(mock 포함), `scripts/calibrate.py`, `tests/test_server.py`, `docs/CALIBRATION.md`, 10.2 단조성 테스트용 `tests/test_classifier.py`(새 파일, 이번에 한해 트랙 A 소유)
+- 트랙 B: `palette.py`, `app.py`, `docs/result.schema.json`, `tests/` (위 두 파일 제외)
+- 트랙 C: `web/` (`web/mock/result.json` 포함)
+- 4장 예시 JSON 갱신은 총괄이 한다.
 
 ### 10.1 톤 목록
 
