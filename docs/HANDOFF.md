@@ -72,9 +72,22 @@ git push
 | B (OpenCode) | 스키마에 `white_balance` 추가, Gradio에 흰 종이 체크박스 · 조명 경고 | `5243576`, `210b10c` 검토 및 병합 완료 |
 | C (Codex) | 웹에 흰 종이 체크박스(`white_paper=true` 전송) · `cast_warning` 안내 박스 · mock에 `white_balance` 추가 | `08c70f2` 검토 및 병합 완료 |
 
+v2 12톤 분류 (SPEC 10장, 통합 브랜치 `feat/v2-12-tone`)
+| 트랙 | 작업 | 상태 |
+|---|---|---|
+| A (OpenCode) | 12톤 기준점 · 계층 판정, pipeline · 해설 · 서버 · 보정 도구, `tests/test_classifier.py` | `ac5034d` 병합 (`7ca0756`) |
+| B (OpenCode) | 12톤 팔레트, 스키마 `tone` · `tone_scores`, Gradio 톤 표시 | `35321c5`, `8512d59` 병합 (`27928be`) |
+| C (Codex) | 웹 톤 제목 · 진단 계절 3톤 막대, v1 응답 호환, mock 갱신 | `9f1f63f` 병합 (`8467b61`) |
+
+- 같은 브랜치로 트랙 A의 로컬 실행기(`scripts/run_local.py`, `533b9f5`)도 함께 들어왔다.
+- astronaut: v1과 같은 `spring_warm`(0.607 → 0.599), 톤은 `spring_true` 0.214로 `spring_light` 0.203과 차이가 작다.
+- 합성 데이터 보정 도구: 계절 79.2%, 톤 66.7%. `--fit` 탐색 후 사람 단위 5-fold 교차 검증은 계절 85.4%, 톤 77.1%다 (실제 사진 정확도가 아님).
+- trouble 번호는 007 run-local, 008 판정 설계, 009 팔레트로 정리했다 (팔레트 문서는 007에서 009로 이름을 바꿈).
+- 그냥 `pytest`를 실행하면 `outputs/` 안의 접근 불가 임시 폴더를 수집하다 멈춘다. `pytest tests ...`로 실행한다.
+
 남은 로드맵 (README 참고)
-1. **실제 사진으로 기준값 보정** — 가장 중요. 진단 결과를 아는 사진이 시즌당 5~10장 필요 (사용자가 준비, `data/labeled/<season>/`, 커밋 금지)
-2. 12톤 세분화
+1. **실제 사진으로 기준값 보정** — 가장 중요. 12톤 기준점은 v1 계절 기준점을 나눈 추정치다. 진단 결과를 아는 사진이 필요하다 (사용자가 준비, `data/labeled/<season 또는 tone>/`, 커밋 금지). 톤 단위 평가는 톤 라벨 사진이 있어야 한다.
+2. 추천색 상의 합성 미리보기 (`feat/v2-color-preview`)
 
 외부 배포는 현재 작업 범위에서 제외한다. 웹 검증은 로컬 FastAPI에서 진행한다.
 

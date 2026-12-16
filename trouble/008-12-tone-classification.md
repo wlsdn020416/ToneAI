@@ -3,7 +3,7 @@
 - 날짜: 2026-12-16
 - 작성: OpenCode
 - 관련 파일: `toneai/classifier.py`, `toneai/calibration.json`, `toneai/pipeline.py`, `toneai/explanation.py`, `server.py`, `scripts/calibrate.py`, `tests/test_classifier.py`, `tests/test_server.py`, `docs/CALIBRATION.md`
-- 관련 커밋: 이번 feat/core 커밋
+- 관련 커밋: `ac5034d`
 - 상태: 결정
 
 ## 증상

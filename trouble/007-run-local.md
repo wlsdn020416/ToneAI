@@ -3,7 +3,7 @@
 - 날짜: 2026-12-16
 - 작성: OpenCode
 - 관련 파일: `scripts/run_local.py`
-- 관련 커밋: 이번 feat/core 커밋
+- 관련 커밋: `533b9f5`
 - 상태: 결정
 
 ## 증상
