@@ -1,4 +1,4 @@
-"""ToneAI API 서버 (docs/SPEC.md 5장).
+"""ToneAI API 서버 (docs/spec/05-http-api.md).
 
 실행:
     uvicorn server:app --reload

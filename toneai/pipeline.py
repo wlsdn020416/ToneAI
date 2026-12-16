@@ -1,4 +1,4 @@
-"""전체 분석 파이프라인: 사진 → AnalysisResult (docs/SPEC.md 4장)."""
+"""전체 분석 파이프라인: 사진 → AnalysisResult (docs/spec/04-result-json.md)."""
 
 from __future__ import annotations
 
