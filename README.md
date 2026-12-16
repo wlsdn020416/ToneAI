@@ -76,9 +76,22 @@ flowchart TD
 
 ## 실행 화면
 
-| 사진 업로드 | 분석 결과와 진단 해설 |
-|---|---|
-| ![사진 업로드와 흰 종이 선택 화면](docs/screenshots/toneai-upload.png) | ![4계절 점수, 팔레트와 진단 해설을 보여주는 결과 화면](docs/screenshots/toneai-result.png) |
+### 사진 선택과 촬영 가이드
+
+![데스크톱의 색상 견본과 사진 업로드 화면](docs/screenshots/toneai-upload.png)
+
+### 분석 결과와 가상 드레이핑
+
+계절별 점수와 얼굴에서 추출한 색을 확인하고, 팔레트의 색을 선택해 사진 아래에 대볼 수 있습니다.
+
+![봄 웜 분석 결과와 진단 해설, 가상 드레이핑](docs/screenshots/toneai-result.png)
+
+<details>
+<summary>모바일에서 사진을 선택한 화면 보기</summary>
+
+<img src="docs/screenshots/toneai-mobile.png" width="345" alt="모바일 사진 미리보기와 흰 종이 보정 옵션">
+
+</details>
 
 실제 로컬 분석을 실행해 캡처했습니다. 예시 사진은 NASA의 Eileen Collins 공개 샘플입니다. [scikit-image 샘플 출처](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut)
 
@@ -92,14 +105,22 @@ flowchart TD
 
 4계절 판정은 Lab 색상 특징과 `toneai/calibration.json`의 기준값에 기반한 규칙으로 계산합니다.
 
-## 문서 및 트러블슈팅
+## 문서
 
-- [개발 명세와 API](docs/SPEC.md), [응답 JSON 스키마](docs/result.schema.json), [트랙 작업과 병합 절차](docs/HANDOFF.md)
-- [실제 사진 준비 및 기준값 보정](docs/CALIBRATION.md), [HF 해설 설정](docs/EXPLANATION.md)
-- [트러블슈팅 전체 목록](trouble/README.md)
-- 얼굴색이나 시즌이 조명에 따라 크게 달라지면 [화이트밸런스 적용 기준](trouble/003-white-balance-policy.md)을 확인합니다.
-- CPU 환경, MediaPipe, PowerShell 인코딩 문제는 [개발 환경 트러블슈팅](trouble/004-environment-setup.md)을 참고합니다.
-- 보정 점수 해석과 해설 생성 문제는 [보정 도구 설계 기록](trouble/005-calibration-tool.md), [해설 설계 기록](trouble/006-explanation.md)을 참고합니다.
+[문서 안내](docs/README.md)에서 로컬 사용법, HF 해설 설정, 기준값 보정, 개발 명세를 찾을 수 있습니다.
+
+## 트러블슈팅
+
+| 번호 | 기록 | 분류 | 상태 |
+|---|---|---|---|
+| 001 | [색상각 358도를 아주 노란 피부로 판정한 문제](trouble/001-hue-wraparound.md) | 판정 로직 | 해결 |
+| 002 | [K-Means 최대 군집으로 대표색을 고를 때 판정이 달라지는 문제](trouble/002-kmeans-unstable-color.md) | 색 추출 | 해결 |
+| 003 | [흰 종이가 있을 때만 화이트밸런스를 적용하는 기준](trouble/003-white-balance-policy.md) | 설계 결정 | 결정 |
+| 004 | [GPU, MediaPipe, PowerShell 인코딩 등 개발 환경 설정 문제](trouble/004-environment-setup.md) | 환경 | 해결 |
+| 005 | [판정 기준값 보정 도구의 설계 결정](trouble/005-calibration-tool.md) | 설계 결정 | 결정 |
+| 006 | [진단 해설에 로컬 템플릿을 기본으로 사용하는 이유](trouble/006-explanation.md) | 설계 결정 | 결정 |
+
+[트러블슈팅 기록 작성 규칙과 전체 목록](trouble/README.md)
 
 ## 추후 업데이트
 

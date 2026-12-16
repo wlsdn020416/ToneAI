@@ -9,13 +9,22 @@
   <script defer src="app.js"></script>
 </head>
 <body>
-  <header>ToneAI</header>
+  <header>
+    <div class="brand"><img src="favicon.png" alt="" width="34" height="34">ToneAI</div>
+    <span>Personal Color Studio</span>
+  </header>
   <main>
     <section id="upload">
-      <div class="fan" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-      <h1>나의 퍼스널 컬러 찾기</h1>
-      <p>얼굴 사진 한 장으로 나에게 어울리는 색을 찾아보세요.</p>
+      <div class="intro">
+        <div class="caption">Personal color analysis</div>
+        <h1>나를 빛내는<br><em>퍼스널 컬러</em> 찾기</h1>
+        <p>사진 한 장으로 나의 계절을 찾고,<br>추천 색상을 얼굴에 직접 대보세요.</p>
+        <div class="fan" aria-hidden="true">
+          <i>Coral</i><i>Apricot</i><i>Sage</i><i>Azure</i><i>Lilac</i>
+        </div>
+      </div>
       <div class="card">
+        <h2>얼굴 사진 업로드</h2>
         <label id="drop">
           <input type="file" accept="image/jpeg,image/png" aria-label="얼굴 사진 선택">
           <img id="preview" alt="선택한 사진" hidden>
@@ -33,15 +42,15 @@
             <input id="white-paper" type="checkbox" name="white_paper" value="true" aria-describedby="white-paper-hint">
             흰 종이를 얼굴 옆에 함께 찍었어요
           </label>
-          <p id="white-paper-hint">흰 종이가 있으면 조명 색을 보정해 더 정확하게 진단합니다.</p>
+          <p id="white-paper-hint">흰 종이를 기준으로 사진의 조명 색을 보정합니다.</p>
         </div>
         <p role="alert" id="error"></p>
         <button id="start" hidden>진단 시작하기</button>
         <h2>촬영 가이드</h2>
         <ul>
           <li>자연광이 드는 곳에서 정면을 바라봐 주세요.</li>
-          <li>메이크업과 컬러 렌즈는 피해주세요.</li>
-          <li>색 보정을 위해 얼굴 옆에 흰 종이를 함께 찍어주세요.</li>
+          <li>메이크업과 컬러 렌즈는 피해 주세요.</li>
+          <li>조명 보정이 필요하면 얼굴 옆에 흰 종이를 들어 주세요.</li>
           <li>필터나 보정 앱을 사용하지 마세요.</li>
         </ul>
       </div>
@@ -52,20 +61,20 @@
       <p>잠시만 기다려 주세요.</p>
     </section>
     <section id="result" hidden>
-      <p>나의 퍼스널 컬러</p>
+      <div class="caption">My color report</div>
       <h1 id="season"></h1>
       <p id="cast-warning" hidden>조명 색이 치우쳐 결과가 부정확할 수 있습니다. 흰 종이를 얼굴 옆에 두고 다시 촬영해 보세요.</p>
       <p id="description"></p>
       <div class="card grid">
-        <div><h2>시즌별 확률</h2><div id="scores"></div></div>
-        <div><h2>부위별 추출색</h2><div id="colors"></div></div>
+        <div><h2>계절별 점수</h2><div id="scores"></div></div>
+        <div><h2>얼굴에서 찾은 색</h2><div id="colors"></div></div>
         <div class="wide"><h2>색상 특징</h2><div id="features"></div></div>
       </div>
       <div class="card" id="explanation" hidden>
         <h2>진단 해설</h2>
         <p id="explanation-text"></p>
       </div>
-      <div class="card">
+      <div class="card drape">
         <h2>가상 드레이핑</h2>
         <p>팔레트에서 색을 눌러 얼굴빛을 비교해 보세요.</p>
         <div class="grid">
