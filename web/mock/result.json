@@ -45,6 +45,6 @@
     "lip":   ["#FF7F50", "#FA8072", "#E9967A", "#FF6347"],
     "hair":  ["#A0522D", "#CD853F", "#D2691E", "#DEB887"]
   },
-  "explanation": null,
+  "explanation": "베스트 컬러인 코랄(#FF7F6E), 살구(#FFB5A0), 골든 옐로(#FFD166)와 코랄 핑크(#FF7A6B) 립, 브라운(#8B5A3C) 헤어를 활용해 보세요.",
   "white_balance": {"method": "white_patch", "gain": [1.0, 1.0, 1.0], "applied": false, "strength": 0.0, "estimated_gain": [0.878, 0.962, 1.217], "cast_warning": true}
 }
