@@ -1,0 +1,57 @@
+import json
+import re
+from copy import deepcopy
+from pathlib import Path
+
+import pytest
+from jsonschema import ValidationError
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _spec_section_4_json_blocks():
+    spec = (ROOT / "docs" / "SPEC.md").read_text(encoding="utf-8")
+    section = spec.split("## 4.", 1)[1].split("## 5.", 1)[0]
+    blocks = re.findall(r"```json\s*(.*?)\s*```", section, re.S)
+    return [json.loads(block) for block in blocks]
+
+
+def test_spec_section_4_examples_pass_schema(validator):
+    blocks = _spec_section_4_json_blocks()
+    assert len(blocks) >= 2
+    for block in blocks:
+        validator.validate(block)
+
+
+def test_mock_analyze_passes_schema(validator):
+    from app import _mock_analyze
+
+    validator.validate(_mock_analyze(None))
+
+
+def test_web_mock_result_passes_schema(validator):
+    path = ROOT / "web" / "mock" / "result.json"
+    if not path.exists():
+        pytest.skip("web/mock/result.json 이 없습니다.")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    validator.validate(data)
+
+
+def test_schema_rejects_invalid_results(validator):
+    from app import _mock_analyze
+
+    result = _mock_analyze(None)
+
+    missing_score = deepcopy(result)
+    del missing_score["scores"]["summer_cool"]
+    with pytest.raises(ValidationError):
+        validator.validate(missing_score)
+
+    bad_hex = deepcopy(result)
+    bad_hex["colors"]["skin"]["hex"] = "#abc"
+    with pytest.raises(ValidationError):
+        validator.validate(bad_hex)
+
+    bad_error = {"ok": False, "error": "unknown_error", "message": "실패"}
+    with pytest.raises(ValidationError):
+        validator.validate(bad_error)
