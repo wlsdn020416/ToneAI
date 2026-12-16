@@ -113,6 +113,12 @@ def load_calibration(path: str | Path | None = None) -> dict:
 
 _LOADED_CALIBRATION = load_calibration()
 
+
+def current_calibration() -> dict:
+    """현재 classifier가 사용 중인 기준값의 복사본을 반환한다."""
+    return copy.deepcopy(_LOADED_CALIBRATION)
+
+
 # 시즌 기준점: (undertone, lightness, chroma, contrast)
 PROTOTYPES = _LOADED_CALIBRATION["PROTOTYPES"]
 

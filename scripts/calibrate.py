@@ -36,9 +36,10 @@ from toneai.color import describe_lab  # noqa: E402
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 PARTS = ("skin", "hair", "eyes", "lips")
 PROB_COLUMNS = [f"prob_{s}" for s in SEASONS]
+MIN_CV_PEOPLE = 2
 
 CSV_COLUMNS = (
-    ["file", "label", "pred"]
+    ["file", "person", "label", "pred"]
     + PROB_COLUMNS
     + [f"{part}_{ch}" for part in PARTS for ch in ("L", "a", "b")]
     + [f"feat_{f}" for f in FEATURES]
@@ -119,6 +120,19 @@ def _parse_float(value: str | None) -> float | None:
     return None if math.isnan(number) else number
 
 
+def person_from_filename(name: str) -> str:
+    """파일명의 첫 '_' 앞부분을 사람 ID로 사용한다.
+
+    예: kim_01.jpg, kim_02_paper.png -> kim
+    """
+    stem = Path(name).stem
+    if stem.lower() == "_paper":
+        return ""
+    if "_" in stem:
+        return stem.split("_", 1)[0]
+    return stem
+
+
 def load_image(path: Path) -> np.ndarray:
     data = np.fromfile(str(path), dtype=np.uint8)
     image = cv2.imdecode(data, cv2.IMREAD_COLOR)
@@ -141,6 +155,7 @@ def discover_images(data_dir: Path) -> list[tuple[Path, str]]:
 
 def row_from_analysis(
     name: str,
+    person: str,
     label: str,
     result: dict,
     elapsed: float,
@@ -154,6 +169,7 @@ def row_from_analysis(
 
     row = {
         "file": name,
+        "person": person,
         "label": label,
         "pred": result["season"],
     }
@@ -205,11 +221,12 @@ def analyze_images(images: list[tuple[Path, str]], data_dir: Path) -> list[dict]
         except Exception as exc:  # noqa: BLE001 - 한 장 실패가 전체를 멈추지 않게
             print(f"[{index}/{len(images)}] 건너뜀 (오류: {exc}): {path}")
             continue
+        person = person_from_filename(path.name)
         try:
             name = str(path.relative_to(data_dir))
         except ValueError:
             name = str(path)
-        rows.append(row_from_analysis(name, label, result, elapsed, white_paper))
+        rows.append(row_from_analysis(name, person, label, result, elapsed, white_paper))
         print(
             f"[{index}/{len(images)}] {name}  정답={label}  예측={result['season']}"
             f"  ({elapsed:.2f}s)"
@@ -250,8 +267,9 @@ def make_synthetic_rows(per_season: int, noise: float, seed: int) -> list[dict]:
                     "cast_warning": False,
                 },
             }
-            name = f"synthetic_{season}_{i + 1:02d}.jpg"
-            rows.append(row_from_analysis(name, season, result, elapsed, False))
+            person = f"synthetic_{season}_{i + 1:02d}"
+            name = f"{person}.jpg"
+            rows.append(row_from_analysis(name, person, season, result, elapsed, False))
     return rows
 
 
@@ -311,12 +329,13 @@ def print_summary(rows: list[dict], title: str = "") -> None:
     print()
 
 
-def samples_from_rows(rows: list[dict]) -> list[tuple[str, dict]]:
-    samples: list[tuple[str, dict]] = []
+def samples_from_rows(rows: list[dict]) -> list[tuple[str, dict, str]]:
+    samples: list[tuple[str, dict, str]] = []
     for row in rows:
         label = row.get("label", "")
         if label not in SEASONS:
             continue
+        person = str(row.get("person", "") or "").strip()
         colors = {}
         for part in PARTS:
             values = [
@@ -326,18 +345,20 @@ def samples_from_rows(rows: list[dict]) -> list[tuple[str, dict]]:
                 colors[part] = None
             else:
                 colors[part] = describe_lab(np.asarray(values, dtype=float))
-        samples.append((label, colors))
+        samples.append((label, colors, person))
     return samples
 
 
-def evaluate(calibration: dict, samples: list[tuple[str, dict]]) -> tuple[float, float, list[str]]:
+def evaluate(
+    calibration: dict, samples: list[tuple[str, dict, str]]
+) -> tuple[float, float, list[str]]:
     """(정확도, 평균 로그확률, 예측 목록)"""
     if not samples:
         return 0.0, -math.inf, []
     correct = 0
     log_prob = 0.0
     preds: list[str] = []
-    for label, colors in samples:
+    for label, colors, *_ in samples:
         scores = classifier.season_scores(
             classifier.compute_features(colors, calibration), calibration
         )
@@ -349,7 +370,7 @@ def evaluate(calibration: dict, samples: list[tuple[str, dict]]) -> tuple[float,
     return correct / len(samples), log_prob / len(samples), preds
 
 
-def _objective(calibration: dict, samples: list[tuple[str, dict]]) -> float:
+def _objective(calibration: dict, samples: list[tuple[str, dict, str]]) -> float:
     accuracy, mean_log_prob, _ = evaluate(calibration, samples)
     return accuracy + 0.02 * mean_log_prob
 
@@ -389,7 +410,7 @@ def _perturb(calibration: dict, rng: random.Random, scale_factor: float) -> dict
 
 
 def _coordinate_search(
-    calibration: dict, samples: list[tuple[str, dict]]
+    calibration: dict, samples: list[tuple[str, dict, str]]
 ) -> dict:
     best = copy.deepcopy(calibration)
     best_score = _objective(best, samples)
@@ -453,13 +474,18 @@ def _coordinate_search(
 
 
 def fit_calibration(
-    samples: list[tuple[str, dict]],
+    samples: list[tuple[str, dict, str]],
     seed: int = 0,
     random_candidates: int = 350,
     refine: bool = True,
+    base_calibration: dict | None = None,
 ) -> dict:
     rng = random.Random(seed)
-    base = classifier.default_calibration()
+    base = (
+        copy.deepcopy(base_calibration)
+        if base_calibration is not None
+        else classifier.current_calibration()
+    )
     best = copy.deepcopy(base)
     best_score = _objective(best, samples)
 
@@ -475,38 +501,66 @@ def fit_calibration(
     return best
 
 
-def _stratified_folds(samples: list[tuple[str, dict]], folds: int) -> list[list[int]]:
-    buckets: dict[str, list[int]] = {season: [] for season in SEASONS}
-    for index, (label, _) in enumerate(samples):
-        buckets.setdefault(label, []).append(index)
-    fold_indices: list[list[int]] = [[] for _ in range(folds)]
-    slot = 0
-    for season in SEASONS:
-        for index in buckets.get(season, []):
-            fold_indices[slot % folds].append(index)
-            slot += 1
-    return [fold for fold in fold_indices if fold]
+def _person_folds(persons: list[str], folds: int) -> list[list[str]]:
+    counts: dict[str, int] = {}
+    for person in persons:
+        counts[person] = counts.get(person, 0) + 1
+    ordered = sorted(counts, key=lambda p: (-counts[p], p))
+    fold_people: list[list[str]] = [[] for _ in range(folds)]
+    fold_counts = [0] * folds
+    for person in ordered:
+        slot = min(range(folds), key=lambda i: (fold_counts[i], len(fold_people[i]), i))
+        fold_people[slot].append(person)
+        fold_counts[slot] += counts[person]
+    return [fold for fold in fold_people if fold]
 
 
 def cross_validate(
-    samples: list[tuple[str, dict]], folds: int = 5, seed: int = 0
-) -> tuple[float, list[tuple[int, int]]] | None:
-    n = len(samples)
-    if n < 2:
-        return None
-    folds = max(2, min(folds, n))
-    fold_indices = _stratified_folds(samples, folds)
+    samples: list[tuple[str, dict, str]],
+    folds: int = 5,
+    seed: int = 0,
+    base_calibration: dict | None = None,
+) -> tuple[dict | None, str | None]:
+    """사람 단위 교차 검증. 같은 사람의 사진은 학습 · 검증에 동시에 들어가지 않는다."""
+    persons = [person for _, _, person in samples]
+    if any(not person for person in persons):
+        return None, (
+            "사람 ID가 없는 데이터가 있어 사람 단위 교차 검증 정확도를 산출할 수 없습니다. "
+            "파일명을 '<사람ID>_<번호>.jpg' 형식으로 바꾸거나 CSV의 person 열을 채워 주세요."
+        )
+    unique_people = sorted(set(persons))
+    if len(unique_people) < MIN_CV_PEOPLE:
+        return None, (
+            f"독립적인 사람이 {len(unique_people)}명뿐이라 사람 단위 교차 검증 정확도를 "
+            f"산출할 수 없습니다. 최소 {MIN_CV_PEOPLE}명 이상의 서로 다른 사람 사진이 필요합니다."
+        )
+
+    folds = max(2, min(folds, len(unique_people)))
+    fold_people = _person_folds(persons, folds)
+    base = (
+        copy.deepcopy(base_calibration)
+        if base_calibration is not None
+        else classifier.current_calibration()
+    )
+
     correct = 0
+    total = 0
     details: list[tuple[int, int]] = []
-    for fold_no, test_indices in enumerate(fold_indices):
-        test_set = set(test_indices)
-        train = [sample for i, sample in enumerate(samples) if i not in test_set]
-        test = [samples[i] for i in test_indices]
+    for fold_no, test_people in enumerate(fold_people):
+        test_people_set = set(test_people)
+        train = [sample for sample in samples if sample[2] not in test_people_set]
+        test = [sample for sample in samples if sample[2] in test_people_set]
+        if not train or not test:
+            continue
         model = fit_calibration(
-            train, seed=seed + fold_no + 1, random_candidates=120, refine=True
+            train,
+            seed=seed + fold_no + 1,
+            random_candidates=120,
+            refine=True,
+            base_calibration=base,
         )
         fold_correct = 0
-        for label, colors in test:
+        for label, colors, _ in test:
             scores = classifier.season_scores(
                 classifier.compute_features(colors, model), model
             )
@@ -514,8 +568,23 @@ def cross_validate(
             if pred == label:
                 fold_correct += 1
         correct += fold_correct
+        total += len(test)
         details.append((fold_correct, len(test)))
-    return correct / n, details
+
+    if total == 0:
+        return None, "사람 단위 교차 검증에 사용할 수 있는 폴드가 없습니다."
+    kind = (
+        "leave-one-person-out"
+        if folds == len(unique_people)
+        else f"사람 단위 {folds}-fold"
+    )
+    return {
+        "accuracy": correct / total,
+        "details": details,
+        "kind": kind,
+        "people": len(unique_people),
+        "folds": folds,
+    }, None
 
 
 def _serialize_calibration(calibration: dict) -> dict:
@@ -543,21 +612,33 @@ def run_fit(rows: list[dict], suggested_path: Path, cv_folds: int, seed: int) ->
         print("보정할 데이터가 부족합니다 (최소 2장 필요).")
         return
 
-    base_cal = classifier.default_calibration()
+    base_cal = classifier.current_calibration()
+    source = (
+        str(classifier.CALIBRATION_PATH)
+        if classifier.CALIBRATION_PATH.exists()
+        else "코드 기본값 (calibration.json 없음)"
+    )
+    print(f"[fit] 기준 출발점: {source}")
     base_acc, base_ll, _ = evaluate(base_cal, samples)
     print(f"[fit] 현재 기준값 정확도: {base_acc * 100:.1f}%  (평균 로그확률 {base_ll:.3f})")
 
-    fitted = fit_calibration(samples, seed=seed)
+    fitted = fit_calibration(samples, seed=seed, base_calibration=base_cal)
     fit_acc, fit_ll, _ = evaluate(fitted, samples)
     print(f"[fit] 탐색한 기준값 정확도: {fit_acc * 100:.1f}%  (평균 로그확률 {fit_ll:.3f})")
 
-    cv = cross_validate(samples, folds=cv_folds, seed=seed)
+    cv, cv_message = cross_validate(
+        samples, folds=cv_folds, seed=seed, base_calibration=base_cal
+    )
     if cv is not None:
-        cv_acc, details = cv
-        kind = "leave-one-out" if cv_folds >= len(samples) else f"{len(details)}-fold"
-        fold_text = ", ".join(f"{c}/{t}" for c, t in details)
-        print(f"[fit] 교차 검증({kind}) 정확도: {cv_acc * 100:.1f}%  [{fold_text}]")
-        print("[fit] 학습 데이터 정확도는 과적합으로 높게 보일 수 있으니 교차 검증 값을 함께 보세요.")
+        fold_text = ", ".join(f"{c}/{t}" for c, t in cv["details"])
+        print(
+            f"[fit] 교차 검증({cv['kind']}, 사람 {cv['people']}명) 정확도: "
+            f"{cv['accuracy'] * 100:.1f}%  [{fold_text}]"
+        )
+        print("[fit] 같은 사람의 사진은 학습과 검증에 동시에 들어가지 않습니다.")
+    else:
+        print(f"[fit] {cv_message}")
+    print("[fit] 학습 데이터 정확도는 과적합으로 높게 보일 수 있으니 교차 검증 값을 함께 보세요.")
 
     suggested = _serialize_calibration(fitted)
     suggested_path.parent.mkdir(parents=True, exist_ok=True)
@@ -577,13 +658,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--csv",
-        default=str(ROOT / "outputs" / "calibration.csv"),
-        help="분석 결과 CSV 경로 (기본: outputs/calibration.csv)",
+        default=None,
+        help="분석 결과 CSV 경로 (기본: outputs/calibration.csv, --synthetic은 outputs/calibration.synthetic.csv)",
     )
     parser.add_argument(
         "--suggested",
-        default=str(ROOT / "outputs" / "calibration.suggested.json"),
-        help="제안 기준값 JSON 경로",
+        default=None,
+        help=(
+            "제안 기준값 JSON 경로 (기본: outputs/calibration.suggested.json, "
+            "--synthetic은 outputs/calibration.synthetic.suggested.json)"
+        ),
     )
     parser.add_argument(
         "--fit",
@@ -617,13 +701,23 @@ def main(argv: list[str] | None = None) -> int:
         "--cv-folds",
         type=int,
         default=5,
-        help="교차 검증 폴드 수 (데이터 수 이상이면 leave-one-out, 기본: 5)",
+        help="사람 단위 교차 검증 폴드 수 (사람 수 이상이면 leave-one-person-out, 기본: 5)",
     )
     args = parser.parse_args(argv)
 
     data_dir = Path(args.data_dir)
-    csv_path = Path(args.csv)
-    suggested_path = Path(args.suggested)
+    default_csv = (
+        ROOT / "outputs" / "calibration.synthetic.csv"
+        if args.synthetic
+        else ROOT / "outputs" / "calibration.csv"
+    )
+    default_suggested = (
+        ROOT / "outputs" / "calibration.synthetic.suggested.json"
+        if args.synthetic
+        else ROOT / "outputs" / "calibration.suggested.json"
+    )
+    csv_path = Path(args.csv) if args.csv else default_csv
+    suggested_path = Path(args.suggested) if args.suggested else default_suggested
     rows: list[dict] = []
 
     if args.synthetic:
@@ -639,6 +733,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         images = discover_images(data_dir)
         if not images:
+            if args.fit:
+                print(f"일반 --fit은 실제 보정 CSV만 읽습니다: {csv_path}")
+                print("합성 데이터로 탐색하려면 --synthetic --fit을 사용하세요.")
             print(f"사진이 없습니다: {data_dir}/<season>/ 에 jpg 또는 png를 넣어 주세요.")
             print("사진 없이 도구를 확인하려면 --synthetic을 사용하세요.")
             print("자세한 준비 방법은 docs/CALIBRATION.md를 참고하세요.")

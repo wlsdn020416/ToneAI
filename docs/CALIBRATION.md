@@ -25,6 +25,11 @@ data/
 - 흰 종이를 함께 찍은 사진은 파일명에 `_paper`를 넣습니다. 예: `kim_paper.jpg`.
   파일명에 `_paper`가 있으면 `white_paper=True`로 분석해 화이트밸런스를 보정합니다.
   흰 종이가 없는 사진에는 넣지 마세요. 베이지 벽을 흰색으로 잘못 보정하면 결과가 뒤집힐 수 있습니다.
+- 같은 사람의 사진은 파일명의 첫 `_` 앞부분을 같은 사람 ID로 맞춥니다.
+  예: `kim_01.jpg`, `kim_02_paper.png`는 모두 사람 ID `kim`으로 기록됩니다.
+  사진마다 다른 사람이면 첫 `_` 앞부분을 다르게 지어 주세요.
+- 각 사진의 사람 ID는 `outputs/calibration.csv`의 `person` 열에 저장됩니다.
+  나중에 파일명 규칙과 상관없이 CSV의 `person` 열을 직접 고쳐도 됩니다.
 
 ### 촬영 권장 사항
 
@@ -45,7 +50,7 @@ python scripts/calibrate.py
 실행 결과:
 
 - `outputs/calibration.csv`: 사진별 분석 결과
-  - 파일, 정답, 예측
+  - 파일, 사람 ID (`person`), 정답, 예측
   - 시즌 확률 4개 (`prob_spring_warm` 등)
   - 부위별 Lab (`skin_L`, `skin_a`, `skin_b`, `hair_*`, `eyes_*`, `lips_*`)
   - 특징 점수 4개 (`feat_undertone`, `feat_lightness`, `feat_chroma`, `feat_contrast`)
@@ -64,11 +69,15 @@ python scripts/calibrate.py --fit
 
 `outputs/calibration.csv`에 저장된 색 데이터만 사용하므로 모델을 다시 실행하지 않습니다.
 CSV가 없으면 사진을 분석한 뒤 이어서 탐색합니다. 사진을 새로 분석해 다시 탐색하려면 `--reanalyze`를 함께 씁니다.
+`--synthetic`으로 만든 합성 CSV(`outputs/calibration.synthetic.csv`)는 일반 `--fit`이 기본 입력으로 읽지 않습니다.
+
+현재 기준값 정확도와 탐색 출발점은 `toneai/calibration.json`에서 실제로 로드한 값을 사용합니다.
+그 파일을 수정해 두면 수정된 기준값이 현재 정확도와 탐색 출발점이 됩니다.
 
 탐색 결과:
 
-- 현재 기준값 정확도와 탐색한 기준값 정확도
-- 교차 검증 정확도 (기본 5-fold, 데이터가 적으면 leave-one-out)
+- `toneai/calibration.json`에서 로드한 기준값의 현재 정확도와 탐색한 기준값 정확도
+- 사람 단위 교차 검증 정확도 (기본 사람 단위 5-fold, 사람 수가 적으면 leave-one-person-out)
 - `outputs/calibration.suggested.json`: 제안된 기준값
 
 주의 사항:
@@ -76,6 +85,20 @@ CSV가 없으면 사진을 분석한 뒤 이어서 탐색합니다. 사진을 �
 - `toneai/calibration.json`은 자동으로 덮어쓰지 않습니다. 제안 파일을 검토한 뒤 직접 복사하세요.
 - 사진이 적을수록 학습 데이터 정확도는 실제보다 높게 나오기 쉽습니다. 교차 검증 정확도를 함께 보고 판단하세요.
 - 교차 검증 정확도가 현재 정확도보다 낮다면 사진을 더 모으는 것이 좋습니다.
+
+### 사람 단위 교차 검증
+
+같은 사람의 사진이 학습과 검증에 동시에 들어가면 실제보다 정확도가 높게 나오므로,
+교차 검증은 `person` 열을 기준으로 사람 단위로 나눕니다.
+사람 ID를 CSV에 남기려면 파일명을 `<사람ID>_<번호>.jpg` 형식으로 짓거나, CSV의 `person` 열을 직접 채우면 됩니다.
+
+다음 경우에는 사람 단위 교차 검증 정확도를 산출할 수 없다는 안내가 출력됩니다.
+
+- 기존 CSV처럼 `person` 열이 없거나 비어 있는 행이 있는 경우
+- 서로 다른 독립적인 사람이 2명 미만인 경우
+
+정확한 교차 검증을 위해 서로 다른 사람의 사진을 5명 이상 준비하는 것을 권장합니다.
+같은 사람의 사진은 여러 장이어도 같은 `person` 값으로 묶습니다.
 
 제안값을 적용하는 방법:
 
@@ -98,12 +121,20 @@ python scripts/calibrate.py --synthetic --fit
 시즌별 전형적인 Lab 값에 잡음을 섞은 가짜 데이터를 만들어 CSV 저장, 요약 출력, 기준값 탐색, 교차 검증까지 실행합니다.
 합성 데이터는 도구 확인용이며, 이 결과를 실제 `toneai/calibration.json`에 적용하면 안 됩니다.
 
+합성 결과는 실제 보정 결과와 파일을 분리해서 저장합니다.
+
+- `outputs/calibration.synthetic.csv`
+- `outputs/calibration.synthetic.suggested.json`
+
+실제 보정용 `outputs/calibration.csv`, `outputs/calibration.suggested.json`은 합성 실행으로 덮어쓰지 않습니다.
+`--csv`나 `--suggested`를 직접 지정하면 그 경로를 사용합니다.
+
 옵션:
 
 - `--synthetic-per-season 12`: 시즌별 합성 샘플 수
 - `--noise 2.5`: Lab 잡음 표준편차
 - `--seed 42`: 난수 시드
-- `--cv-folds 5`: 교차 검증 폴딩 수 (데이터 수 이상이면 leave-one-out)
+- `--cv-folds 5`: 사람 단위 교차 검증 폴딩 수 (사람 수 이상이면 leave-one-person-out)
 - `--data-dir`: 다른 입력 폴더 지정
 - `--csv`: 다른 CSV 경로 지정
 - `--suggested`: 다른 제안 JSON 경로 지정

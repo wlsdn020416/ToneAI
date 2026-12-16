@@ -24,10 +24,13 @@
   `--fit`은 CSV의 Lab 값만으로 특징과 확률을 다시 계산해 기준값을 탐색한다. 모델을 재실행하지 않는다.
 - 탐색 목적 함수는 정확도를 우선하고 평균 로그확률을 tie-break로 작게 반영했다.
   기준값(center/scale), 시즌 prototype, 가중치, 온도를 제한 범위 안에서 무작위 탐색 후 좌표 탐색으로 다듬는다.
-- 과적합을 확인하기 위해 층화 k-fold 교차 검증(데이터가 적으면 leave-one-out) 정확도를 함께 출력한다.
+- 과적합을 확인하기 위해 사람 ID(`person`) 단위로 나눈 k-fold 교차 검증(사람 수가 적으면 leave-one-person-out) 정확도를 함께 출력한다.
+  같은 사람의 사진이 학습과 검증에 동시에 들어가지 않게 했다. 사람 ID가 없거나 독립적인 사람이 2명 미만이면 정확도를 산출할 수 없다고 안내한다.
+- 탐색의 현재 정확도와 출발점은 `toneai/calibration.json`에서 실제로 로드한 값을 쓴다.
 - 탐색 결과는 `outputs/calibration.suggested.json`으로만 저장하고 `calibration.json`은 자동으로 덮어쓰지 않는다.
   사용자가 교차 검증 값을 확인한 뒤 직접 적용하게 했다.
 - 사진이 없어도 도구를 확인할 수 있도록 시즌별 전형적 Lab에 잡음을 섞는 `--synthetic` 옵션을 두었다.
+  합성 결과는 `outputs/calibration.synthetic.csv`, `outputs/calibration.synthetic.suggested.json`으로 분리해 실제 보정 결과를 덮어쓰지 않는다.
 
 ## 확인
 
