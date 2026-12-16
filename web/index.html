@@ -87,7 +87,12 @@
         <p>팔레트에서 색을 눌러 얼굴빛을 비교해 보세요.</p>
         <div class="grid">
           <div id="comparison">
-            <div id="cloth"><img id="photo" alt="드레이핑용 사진"></div>
+            <div id="cloth">
+              <img id="photo" alt="드레이핑용 사진">
+              <canvas id="tinted" aria-hidden="true" hidden></canvas>
+            </div>
+            <small id="mask-status" role="status" hidden>옷 영역을 찾는 중</small>
+            <button id="original" type="button" aria-pressed="false" hidden>원본 보기</button>
             <output></output>
           </div>
           <div id="palettes"></div>
