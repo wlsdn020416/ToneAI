@@ -8,6 +8,20 @@ const seasons = {
   autumn_warm: ["가을 웜", "#bd8549"],
   winter_cool: ["겨울 쿨", "#567da7"]
 };
+const toneNames = {
+  spring_light: "봄 웜 라이트",
+  spring_bright: "봄 웜 브라이트",
+  spring_true: "봄 웜 트루",
+  summer_light: "여름 쿨 라이트",
+  summer_true: "여름 쿨 트루",
+  summer_mute: "여름 쿨 뮤트",
+  autumn_mute: "가을 웜 뮤트",
+  autumn_true: "가을 웜 트루",
+  autumn_deep: "가을 웜 딥",
+  winter_true: "겨울 쿨 트루",
+  winter_bright: "겨울 쿨 브라이트",
+  winter_deep: "겨울 쿨 딥"
+};
 const parts = { skin: "피부", hair: "머리", eyes: "눈", lips: "입술" };
 const traits = { undertone: "언더톤", lightness: "명도", chroma: "채도", contrast: "대비" };
 const labels = {
@@ -116,24 +130,42 @@ function selectColor(button) {
   $("output").textContent = button.title;
 }
 
-function render({ palette, scores, colors, features, white_balance: whiteBalance, explanation }) {
-  $("#season").textContent = palette.name;
+function addScore(container, name, color, score) {
+  const row = append(container, "div", name, "row");
+  const track = append(row, "div", "", "track");
+  const bar = append(track, "div");
+  bar.style.width = score * 100 + "%";
+  bar.style.backgroundColor = color;
+  append(row, "span", Math.round(score * 1000) / 10 + "%");
+  return row;
+}
+
+function render({ season, tone, tone_scores: toneScores, palette, scores, colors, features, white_balance: whiteBalance, explanation }) {
+  $("#season").textContent = toneNames[tone] || seasons[season][0];
+  $("#season-name").hidden = !tone;
+  $("#season-name").textContent = tone ? seasons[season][0] : "";
+  $("#tones").hidden = !tone;
   $("#cast-warning").hidden = whiteBalance?.cast_warning !== true;
   $("#description").textContent = palette.description;
   setExplanation(explanation);
   $("#photo").src = photoUrl;
-  for (const id of ["scores", "colors", "features", "palettes"]) {
+  for (const id of ["scores", "tone-scores", "colors", "features", "palettes"]) {
     $("#" + id).replaceChildren();
   }
 
   for (const [key, score] of Object.entries(scores).sort((a, b) => b[1] - a[1])) {
     const [name, color] = seasons[key];
-    const row = append($("#scores"), "div", name, "row");
-    const track = append(row, "div", "", "track");
-    const bar = append(track, "div");
-    bar.style.width = score * 100 + "%";
-    bar.style.backgroundColor = color;
-    append(row, "span", Math.round(score * 1000) / 10 + "%");
+    addScore($("#scores"), name, color, score);
+  }
+  if (tone) {
+    const prefix = season.split("_")[0] + "_";
+    const entries = Object.entries(toneScores)
+      .filter(([key]) => key.startsWith(prefix))
+      .sort((a, b) => b[1] - a[1]);
+    for (const [key, score] of entries) {
+      const row = addScore($("#tone-scores"), toneNames[key], seasons[season][1], score);
+      if (key === tone) row.classList.add("selected");
+    }
   }
   for (const [key, name] of Object.entries(parts)) {
     const row = append($("#colors"), "div", "", "row");
