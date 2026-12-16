@@ -8,5 +8,6 @@
 | [002](002-kmeans-unstable-color.md) | K-Means 최대 군집으로 대표색을 고르면 판정이 튐 | 색 추출 | 해결 |
 | [003](003-white-balance-policy.md) | 화이트밸런스는 흰 종이가 있을 때만 적용한다 | 설계 결정 | 결정 |
 | [004](004-environment-setup.md) | 개발 환경 설정 중 만난 문제들 (GPU, MediaPipe, 인코딩 등) | 환경 | 해결 |
+| [005](005-calibration-tool.md) | 판정 기준값 보정 도구의 설계 결정 | 설계 결정 | 결정 |
 
-다음 번호: **005**
+다음 번호: **006**

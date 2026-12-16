@@ -14,7 +14,7 @@
 | 트랙 | 담당 | 작업 폴더 (데스크톱) | 브랜치 | 소유 파일 |
 |---|---|---|---|---|
 | 총괄 | Codex 총괄 세션 | `ToneAI` | `main` | SPEC, HANDOFF, README, AGENTS, trouble/README.md |
-| A. 분석 엔진 + 서버 | OpenCode | `ToneAI-core` | `feat/core` | `toneai/` (palette.py 제외), `server.py`, `scripts/`, `tests/test_server.py`, `requirements.txt` |
+| A. 분석 엔진 + 서버 | OpenCode | `ToneAI-core` | `feat/core` | `toneai/` (palette.py 제외), `server.py`, `scripts/`, `tests/test_server.py`, `requirements.txt`, `docs/CALIBRATION.md` |
 | B. 팔레트 + Gradio + 테스트 | OpenCode | `ToneAI-ui` | `feat/palette-ui` | `toneai/palette.py`, `app.py`, `tests/` (test_server.py 제외), `docs/result.schema.json` |
 | C. 웹 프론트엔드 | Codex (작업 세션) | `ToneAI-web` | `feat/web` | `web/` |
 
@@ -54,19 +54,20 @@ git push
 
 ## 4. 진행 상황
 
-최근 트랙 병합 커밋은 B `a692de1`과 C `bd445be`다.
+트랙 병합 커밋은 A `2fc2372`, B `a692de1`, C `bd445be`다.
 
 완료
 - 1단계 색 추출 (MediaPipe + SegFormer face-parsing, 중앙값 대표색)
 - 2단계 판정 (규칙 기반, 4계절 확률), 화이트밸런스 (흰 종이 표시 시만 적용 + 조명 경고)
 - FastAPI 서버, 웹 화면, Gradio 화면, 스키마 · 테스트
+- 판정 기준값 파일 분리, 보정 도구와 단계별 시간 로그. 사진 준비와 실행 방법은 [보정 가이드](CALIBRATION.md)에 정리했다.
 
 트랙 B에서 스키마에 선택 필드 `white_balance`를 추가해 SPEC 예시와 분석 결과 검증에서 발생하던 실패 2건을 해결했다. Gradio와 웹 화면에서 흰 종이 여부를 입력하고 조명 경고를 확인할 수 있다.
 
 트랙 작업 상태
 | 트랙 | 작업 | 상태 |
 |---|---|---|
-| A (OpenCode) | 판정 기준값 보정 도구: `calibration.json` 분리, `scripts/calibrate.py` (`--synthetic`, `--fit`, 교차 검증), 단계별 시간 로그, `docs/CALIBRATION.md` | 프롬프트 아래 5장. 원래 Sonnet용으로 썼던 것을 OpenCode에 보냄 |
+| A (OpenCode) | 판정 기준값 보정 도구, 사람 단위 교차 검증, 단계별 시간 로그 | `60a6ed8`, `a22af80` 검토 및 병합 완료 |
 | B (OpenCode) | 스키마에 `white_balance` 추가, Gradio에 흰 종이 체크박스 · 조명 경고 | `5243576`, `210b10c` 검토 및 병합 완료 |
 | C (Codex) | 웹에 흰 종이 체크박스(`white_paper=true` 전송) · `cast_warning` 안내 박스 · mock에 `white_balance` 추가 | `08c70f2` 검토 및 병합 완료 |
 
@@ -74,9 +75,10 @@ git push
 1. **실제 사진으로 기준값 보정** — 가장 중요. 진단 결과를 아는 사진이 시즌당 5~10장 필요 (사용자가 준비, `data/labeled/<season>/`, 커밋 금지)
 2. LLM 자연어 해설 (`explanation` 필드)
 3. 12톤 세분화
-4. Hugging Face Spaces 배포
 
-## 5. 트랙 A(OpenCode) 작업 프롬프트
+외부 배포는 현재 작업 범위에서 제외한다. 웹 검증은 로컬 FastAPI에서 진행한다.
+
+## 5. 트랙 A(OpenCode) 최초 작업 프롬프트
 
 `ToneAI-core` 폴더에서 OpenCode를 실행해 전달한다.
 

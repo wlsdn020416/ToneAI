@@ -81,7 +81,6 @@ ToneAI는 여러 개의 오픈소스 비전 모델과 색채학 기반 분석을
 | 대표색 추출 | Lab 채널별 중앙값 |
 | 웹 UI | FastAPI + HTML/CSS/JS, 개발용 Gradio |
 | (선택) AI 해설 | 로컬 LLM (llama.cpp / Ollama) |
-| 배포 | Hugging Face Spaces |
 
 ---
 
@@ -125,6 +124,7 @@ pytest -m slow
   - [x] 화이트밸런스 보정 (흰 종이 촬영 시 적용, 없으면 조명 치우침 경고)
   - [x] Lab 기반 언더톤 · 명도 · 채도 · 대비 계산
   - [x] 4계절 확률 스코어링
+  - [x] 판정 기준값 설정 파일과 사람 단위 교차 검증 도구
   - [ ] 실제 사진으로 판정 기준값 보정
 - [x] **3단계: 웹 UI**
   - [x] 웹 및 Gradio 업로드 · 결과 화면
@@ -134,7 +134,8 @@ pytest -m slow
   - [x] 가상 드레이핑
   - [ ] LLM 자연어 해설
   - [ ] 12톤 세분화
-  - [ ] Hugging Face Spaces 배포
+
+실제 사진 준비와 기준값 탐색은 [보정 가이드](docs/CALIBRATION.md)를 참고하세요. 현재 작업은 로컬 실행과 검증을 기준으로 진행합니다.
 
 ---
 
@@ -166,6 +167,7 @@ ToneAI/
 │   ├── color.py            # 부위별 대표색 추출 · Lab 분석
 │   ├── whitebalance.py     # 화이트밸런스 보정
 │   ├── classifier.py       # 퍼스널 컬러 판정
+│   ├── calibration.json    # 판정 기준값
 │   ├── palette.py          # 시즌별 팔레트
 │   └── pipeline.py         # 전체 분석 흐름
 ├── web/                    # 사용자용 웹 화면 (HTML/CSS/JS)
@@ -173,6 +175,7 @@ ToneAI/
 ├── tests/                  # pytest
 ├── docs/
 │   ├── SPEC.md             # 개발 명세서 (작업 분담, 인터페이스, 데이터 형식)
+│   ├── CALIBRATION.md      # 실제 사진 준비와 기준값 보정 가이드
 │   └── result.schema.json  # 분석 결과 JSON Schema
 ├── trouble/                # 트러블슈팅 기록
 ├── requirements.txt
