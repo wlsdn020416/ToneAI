@@ -24,6 +24,6 @@
 | 장 | 문서 | 통합 브랜치 | 상태 |
 |---|---|---|---|
 | 10 | [v2: 12톤 분류](10-v2-12-tone.md) | `feat/v2-12-tone` | `main` 병합 |
-| 11 | [v2.1: 해설 색 이름 표시와 상의 색 미리보기](11-v2-1-color-preview.md) | `feat/v2-color-preview` | 진행 중 |
+| 11 | [v2.1: 해설 색 이름 표시와 상의 색 미리보기](11-v2-1-color-preview.md) | `feat/v2-color-preview` | `main` 병합 |
 
 확장 명세가 기본 명세와 다르면 확장 명세가 우선한다.
