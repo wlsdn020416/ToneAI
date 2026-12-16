@@ -1,14 +1,13 @@
 """부위별 대표색 추출.
 
 마스크 영역의 픽셀을 CIE Lab으로 바꾸고, 하이라이트·그림자를 걸러낸 뒤
-K-Means로 군집화해 가장 큰 군집의 중심을 대표색으로 쓴다.
+채널별 중앙값을 대표색으로 쓴다.
 """
 
 from __future__ import annotations
 
 import numpy as np
 from skimage.color import lab2rgb, rgb2lab
-from sklearn.cluster import KMeans
 
 MIN_PIXELS = 30
 MAX_SAMPLES = 20000
@@ -26,8 +25,13 @@ def _to_hex(rgb: tuple[int, int, int]) -> str:
     return "#{:02X}{:02X}{:02X}".format(*rgb)
 
 
-def dominant_lab(pixels_rgb: np.ndarray, part: str = "skin", k: int = 3, seed: int = 0) -> np.ndarray | None:
-    """(N, 3) uint8 RGB 픽셀에서 대표 Lab 색을 구한다."""
+def dominant_lab(pixels_rgb: np.ndarray, part: str = "skin", seed: int = 0) -> np.ndarray | None:
+    """(N, 3) uint8 RGB 픽셀에서 대표 Lab 색을 구한다.
+
+    하이라이트 · 그림자를 명도 백분위로 걸러낸 뒤 채널별 중앙값을 쓴다.
+    (K-Means의 최대 군집을 쓰면 군집 크기가 비슷할 때 대표색이 갑자기 바뀌어
+    작은 색 변화에도 판정이 크게 흔들렸다.)
+    """
     if len(pixels_rgb) < MIN_PIXELS:
         return None
     rng = np.random.default_rng(seed)
@@ -40,10 +44,7 @@ def dominant_lab(pixels_rgb: np.ndarray, part: str = "skin", k: int = 3, seed: i
     if len(lab) < MIN_PIXELS:
         return None
 
-    k = min(k, len(lab) // 10) or 1
-    km = KMeans(n_clusters=k, n_init=4, random_state=seed).fit(lab)
-    largest = np.bincount(km.labels_).argmax()
-    return km.cluster_centers_[largest]
+    return np.median(lab, axis=0)
 
 
 def describe_lab(lab: np.ndarray) -> dict:

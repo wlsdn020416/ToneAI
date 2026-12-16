@@ -49,6 +49,11 @@ def _t(value: float, ref: tuple[float, float]) -> float:
     return math.tanh((value - center) / scale)
 
 
+def _hue(value: float) -> float:
+    """색상각을 -180 ~ 180도로 바꾼다. 358도는 -2도(분홍 쪽)이지 '아주 노란색'이 아니다."""
+    return (value + 180.0) % 360.0 - 180.0
+
+
 def _weighted(parts: list[tuple[float, float]]) -> float | None:
     """(score, weight) 목록의 가중 평균. 비어 있으면 None."""
     total = sum(w for _, w in parts)
@@ -63,12 +68,12 @@ def compute_features(colors: dict) -> dict[str, float | None]:
 
     undertone_parts = []
     if skin:
-        skin_u = 0.6 * _t(skin["hue"], SKIN_HUE) + 0.4 * _t(skin["lab"][2], SKIN_B)
+        skin_u = 0.6 * _t(_hue(skin["hue"]), SKIN_HUE) + 0.4 * _t(skin["lab"][2], SKIN_B)
         undertone_parts.append((skin_u, 0.65))
     if lips:
-        undertone_parts.append((_t(lips["hue"], LIP_HUE), 0.20))
+        undertone_parts.append((_t(_hue(lips["hue"]), LIP_HUE), 0.20))
     if hair and hair["chroma"] > 6:  # 무채색에 가까운 검은 머리는 색상각이 의미 없음
-        undertone_parts.append((_t(hair["hue"], HAIR_HUE), 0.15))
+        undertone_parts.append((_t(_hue(hair["hue"]), HAIR_HUE), 0.15))
 
     lightness = _t(skin["lightness"], SKIN_L) if skin else None
 

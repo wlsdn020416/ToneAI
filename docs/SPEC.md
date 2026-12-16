@@ -146,7 +146,8 @@ def analyze(image_rgb: np.ndarray) -> AnalysisResult: ...
     "lip":   ["#FF7F50", "#FA8072", "#E9967A", "#FF6347"],
     "hair":  ["#A0522D", "#CD853F", "#D2691E", "#DEB887"]
   },
-  "explanation": null
+  "explanation": null,
+  "white_balance": {"method": "white_patch", "gain": [1.0, 1.0, 1.0], "applied": false, "strength": 0.0, "estimated_gain": [0.878, 0.962, 1.217], "cast_warning": true}
 }
 ```
 
@@ -156,6 +157,10 @@ def analyze(image_rgb: np.ndarray) -> AnalysisResult: ...
 - `features` 값: `undertone` = `warm | cool | neutral`, `lightness` · `chroma` · `contrast` = `low | medium | high`. `undertone_score`는 -1(쿨) ~ +1(웜). 측정에 필요한 부위가 없으면 해당 값은 `null`이다 (예: 머리카락 · 눈이 모두 없으면 `contrast`가 `null`). 화면은 "-"로 표시한다.
 - `scores`의 키 순서는 확률이 높은 순이다.
 - `explanation`: LLM 해설 문자열. 4단계 전까지는 `null`.
+- `white_balance` (선택 필드): 화이트밸런스 보정 정보.
+  - 보정은 `white_paper=true`(흰 종이를 함께 촬영)일 때만 적용한다. 흰색이 아닌 밝은 배경(베이지 벽 등)을 기준으로 잘못 보정하면 웜/쿨이 뒤집히기 때문이다.
+  - `method` = `white_patch | gray_world`, `gain` = 실제 적용한 RGB 배율, `applied` = 보정 여부, `strength` = 1.0 또는 0.0, `estimated_gain` = 추정한 배율(적용 여부와 무관).
+  - `cast_warning`: 보정하지 않았는데 조명이 치우친 것으로 추정되면 `true`. 화면은 "조명 색이 치우쳐 결과가 부정확할 수 있습니다. 흰 종이를 얼굴 옆에 두고 다시 촬영해 보세요." 같은 안내를 보여준다.
 
 실패 응답
 ```json
@@ -175,7 +180,7 @@ FastAPI, 기본 주소 `http://127.0.0.1:8000` (fastapi, uvicorn은 gradio 설�
 
 | 메서드 | 경로 | 요청 | 응답 |
 |---|---|---|---|
-| POST | `/api/analyze` | `multipart/form-data`, 필드 `image` (jpg/png, 최대 10MB) | `AnalysisResult` JSON |
+| POST | `/api/analyze` | `multipart/form-data`, 필드 `image` (jpg/png, 최대 10MB), 선택 필드 `white_paper` (`true`/`false`, 기본 `false`: 흰 종이를 함께 촬영했는지) | `AnalysisResult` JSON |
 | GET | `/api/palettes/{season}` | - | `Palette` JSON |
 | GET | `/api/health` | - | `{"ok": true}` |
 | GET | `/` | - | `web/index.html` 정적 제공 |

@@ -16,7 +16,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -97,7 +97,7 @@ def health() -> dict:
 
 
 @app.post("/api/analyze")
-def analyze(image: UploadFile = File(...)):
+def analyze(image: UploadFile = File(...), white_paper: bool = Form(False)):
     data = image.file.read(MAX_BYTES + 1)
     if not data or len(data) > MAX_BYTES:
         return _error("invalid_image")
@@ -109,7 +109,7 @@ def analyze(image: UploadFile = File(...)):
         return _mock_result()
     try:
         with _lock:
-            return _analyze(rgb)
+            return _analyze(rgb, white_paper=white_paper)
     except FaceNotFoundError:
         return _error("face_not_found")
     except Exception:
