@@ -95,9 +95,11 @@ CSV가 없으면 사진을 분석한 뒤 이어서 탐색합니다. 사진을 �
 탐색 결과:
 
 - `toneai/calibration.json`에서 로드한 기준값의 현재 계절 정확도 · 톤 정확도와 탐색한 기준값 정확도
-- 12개 톤 기준점(`PROTOTYPES`)을 탐색한 결과
+- 12개 톤 기준점(`PROTOTYPES`)과 `TONE_TEMPERATURE`를 탐색한 결과
+  - 탐색 중에도 계절별 3톤 평균은 v1 계절 기준점으로 유지하고,
+    SPEC 10.2 조건 (4)의 톤 순서와 이웃 간격 0.15 이상을 만족하도록 기준점을 보정합니다.
 - 사람 단위 교차 검증의 계절 정확도 · 톤 정확도 (기본 사람 단위 5-fold, 사람 수가 적으면 leave-one-person-out)
-- `outputs/calibration.suggested.json`: 제안된 기준값 (PROTOTYPES 키 12개 ToneId)
+- `outputs/calibration.suggested.json`: 제안된 기준값 (PROTOTYPES 키 12개 ToneId, `TONE_TEMPERATURE` 포함)
 
 주의 사항:
 
@@ -168,7 +170,9 @@ python scripts/calibrate.py --synthetic --fit
 - `PROTOTYPES`: 12개 톤(ToneId)별 특징 기준점. 키 순서는 `toneai/classifier.py`의 `TONES`와 같습니다.
   - 4계절 키만 있는 예전 파일을 읽으면 기본 12톤 기준점을 사용하고 경고 로그를 남깁니다.
 - `WEIGHTS`: 특징별 가중치
-- `TEMPERATURE`: 톤 확률 softmax 온도
+- `TEMPERATURE`: 계절 확률을 만드는 12톤 전체 softmax 온도
+- `TONE_TEMPERATURE`: 같은 계절 3톤 안에서 P(톤 | 계절)을 만드는 softmax 온도.
+  없는 예전 파일은 코드 기본값을 사용합니다. `--fit`은 이 값도 함께 탐색합니다.
 
 파일 일부 항목이 빠져 있으면 빠진 항목은 기본값을 사용합니다.
 값을 손으로 고친 뒤에는 반드시 테스트와 샘플 사진 결과를 비교하세요.

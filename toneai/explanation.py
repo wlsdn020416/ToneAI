@@ -14,7 +14,7 @@ import os
 import re
 from typing import Any
 
-from .classifier import TONE_SEASON, TONES, current_calibration
+from .classifier import TONE_SEASON, TONES, current_calibration, tone_conditional_scores
 
 log = logging.getLogger(__name__)
 
@@ -80,7 +80,7 @@ CONTRAST_NOUN = {
 
 CLOSE_MARGIN = 0.12
 CLOSE_EPSILON = 1e-9
-TONE_CLOSE_MARGIN = 0.03
+TONE_CLOSE_MARGIN = 0.15
 TONE_CLOSE_EPSILON = 1e-9
 DEFAULT_HF_TIMEOUT = 5.0
 
@@ -213,18 +213,48 @@ def _sibling_contributions(
     return contributions
 
 
-def _tone_boundary(tone: str, tone_scores: dict[str, float] | None) -> dict:
-    """선택 톤과 같은 계절의 가장 가까운 다른 톤 사이 확률 차이를 본다."""
-    if not isinstance(tone_scores, dict):
-        return {
-            "is_close": False,
-            "other_tone": None,
-            "other_tone_name": None,
-            "margin": None,
-            "threshold": TONE_CLOSE_MARGIN,
-        }
-    tone_value = tone_scores.get(tone)
-    if not isinstance(tone_value, (int, float)) or isinstance(tone_value, bool):
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _resolve_conditional_scores(
+    tone: str,
+    season: str,
+    scores: dict[str, float] | None,
+    tone_scores: dict[str, float] | None,
+    feature_scores: dict | None,
+    supplied: dict[str, float] | None,
+) -> dict[str, float] | None:
+    """P(톤 | 계절)을 얻는다. 명시값 → 숫자 특징 계산 → scores·tone_scores 비율 순."""
+    season_tones = [t for t in TONES if TONE_SEASON.get(t) == season]
+    if isinstance(supplied, dict) and all(
+        _is_number(supplied.get(t)) for t in season_tones
+    ):
+        return {t: float(supplied[t]) for t in season_tones}
+
+    if isinstance(feature_scores, dict) and any(
+        _is_number(feature_scores.get(key)) for key in feature_scores
+    ):
+        computed = tone_conditional_scores(feature_scores)
+        if all(_is_number(computed.get(t)) for t in season_tones):
+            return {t: float(computed[t]) for t in season_tones}
+
+    if isinstance(scores, dict) and isinstance(tone_scores, dict):
+        season_score = scores.get(season)
+        if _is_number(season_score) and float(season_score) > 0 and all(
+            _is_number(tone_scores.get(t)) for t in season_tones
+        ):
+            return {
+                t: float(tone_scores[t]) / float(season_score) for t in season_tones
+            }
+    return None
+
+
+def _tone_boundary(tone: str, conditional_scores: dict[str, float] | None) -> dict:
+    """P(톤 | 계절)에서 선택 톤과 같은 계절의 가장 가까운 다른 톤 차이를 본다."""
+    if not isinstance(conditional_scores, dict) or not _is_number(
+        conditional_scores.get(tone)
+    ):
         return {
             "is_close": False,
             "other_tone": None,
@@ -238,8 +268,7 @@ def _tone_boundary(tone: str, tone_scores: dict[str, float] | None) -> dict:
         for other in TONES
         if TONE_SEASON.get(other) == season
         and other != tone
-        and isinstance(tone_scores.get(other), (int, float))
-        and not isinstance(tone_scores.get(other), bool)
+        and _is_number(conditional_scores.get(other))
     ]
     if not others:
         return {
@@ -249,8 +278,8 @@ def _tone_boundary(tone: str, tone_scores: dict[str, float] | None) -> dict:
             "margin": None,
             "threshold": TONE_CLOSE_MARGIN,
         }
-    other = max(others, key=lambda candidate: float(tone_scores[candidate]))
-    margin = float(tone_value) - float(tone_scores[other])
+    other = max(others, key=lambda candidate: float(conditional_scores[candidate]))
+    margin = float(conditional_scores[tone]) - float(conditional_scores[other])
     return {
         "is_close": margin <= TONE_CLOSE_MARGIN + TONE_CLOSE_EPSILON,
         "other_tone": other,
@@ -268,6 +297,8 @@ def _tone_rationale(
     tone_scores: dict[str, float] | None,
     palette: dict | None,
     calibration: dict | None = None,
+    scores: dict[str, float] | None = None,
+    conditional_scores: dict[str, float] | None = None,
 ) -> dict:
     """형제 톤 비교 근거와 경계 여부를 로컬 문장 · HF 요약용 dict로 만든다."""
     cal = calibration or current_calibration()
@@ -275,7 +306,15 @@ def _tone_rationale(
     contributions = _sibling_contributions(tone, resolved, cal)
     positives = [item for item in contributions if item["contribution"] > 1e-9]
     selected = positives[:2] if positives else []
-    boundary = _tone_boundary(tone, tone_scores)
+    conditional = _resolve_conditional_scores(
+        tone,
+        season,
+        scores,
+        tone_scores,
+        feature_scores,
+        conditional_scores,
+    )
+    boundary = _tone_boundary(tone, conditional)
     season_name = SEASON_NAMES.get(season, season)
     tone_name = _tone_name(tone, palette)
     tone_short = _tone_short(tone)
@@ -380,6 +419,7 @@ def local_explanation(
     tone: str | None = None,
     tone_scores: dict[str, float] | None = None,
     feature_scores: dict[str, float | None] | None = None,
+    tone_conditional_scores: dict[str, float] | None = None,
 ) -> str:
     """진단 결과만으로 2~3문장의 한국어 해설을 만든다."""
     scores = scores or {}
@@ -422,6 +462,8 @@ def local_explanation(
             feature_scores,
             tone_scores,
             palette,
+            scores=scores,
+            conditional_scores=tone_conditional_scores,
         )
         measurement_sentence = _tone_measurement_sentence(rationale, features)
     else:
@@ -599,6 +641,7 @@ def generate_explanation(
     tone: str | None = None,
     tone_scores: dict[str, float] | None = None,
     feature_scores: dict[str, float | None] | None = None,
+    tone_conditional_scores: dict[str, float] | None = None,
 ) -> str:
     """HF가 설정되어 있으면 생성 결과를, 아니면 로컬 템플릿 해설을 반환한다."""
     local = local_explanation(
@@ -610,6 +653,7 @@ def generate_explanation(
         tone=tone,
         tone_scores=tone_scores,
         feature_scores=feature_scores,
+        tone_conditional_scores=tone_conditional_scores,
     )
     config = _hf_config()
     if config is None:
@@ -625,6 +669,8 @@ def generate_explanation(
                 feature_scores,
                 tone_scores,
                 palette,
+                scores=scores,
+                conditional_scores=tone_conditional_scores,
             )
             if tone
             else None

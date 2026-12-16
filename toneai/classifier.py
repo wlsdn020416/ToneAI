@@ -7,8 +7,10 @@
   - contrast:  -1(낮음) ~ +1(높음)    피부와 머리카락 · 눈동자의 명도 차
 
 12개 톤은 특징 공간의 기준점(prototype)을 가지며,
-기준점과의 가중 거리를 softmax로 바꿔 톤 확률을 만든다.
-계절 확률은 소속 3개 톤 확률의 합이고, 계절을 먼저 고른 뒤 그 안에서 톤을 고른다.
+기준점과의 가중 거리를 softmax로 바꿔 확률을 만든다.
+계절 확률은 12톤 기준점에 TEMPERATURE를 적용한 softmax에서 소속 3톤을 합하고,
+톤 조건부 확률 P(톤 | 계절)은 계절마다 소속 3톤만으로 TONE_TEMPERATURE softmax를 쓴다.
+최종 tone_scores[톤]은 계절 확률 × P(톤 | 계절)이고, 계절을 먼저 고른 뒤 그 안에서 톤을 고른다.
 
 기준값은 toneai/calibration.json에서 읽는다. 파일이 없으면 코드의 기본값을 쓴다.
 """
@@ -77,21 +79,22 @@ _DEFAULT_CALIBRATION = {
     "LIP_C": (30.0, 8.0),
     "CONTRAST": (42.0, 10.0),
     "PROTOTYPES": {
-        "spring_light": {"undertone": 1.0, "lightness": 0.95, "chroma": 0.45, "contrast": -0.35},
-        "spring_bright": {"undertone": 1.0, "lightness": 0.55, "chroma": 0.95, "contrast": 0.20},
-        "spring_true": {"undertone": 1.0, "lightness": 0.30, "chroma": 0.40, "contrast": 0.15},
-        "summer_light": {"undertone": -1.0, "lightness": 0.90, "chroma": -0.45, "contrast": -0.95},
-        "summer_true": {"undertone": -1.0, "lightness": 0.60, "chroma": -0.40, "contrast": -0.45},
-        "summer_mute": {"undertone": -1.0, "lightness": 0.30, "chroma": -0.95, "contrast": -0.40},
-        "autumn_mute": {"undertone": 1.0, "lightness": -0.25, "chroma": -0.85, "contrast": -0.15},
-        "autumn_true": {"undertone": 1.0, "lightness": -0.55, "chroma": -0.50, "contrast": 0.0},
-        "autumn_deep": {"undertone": 1.0, "lightness": -1.0, "chroma": -0.45, "contrast": 0.15},
-        "winter_true": {"undertone": -1.0, "lightness": -0.15, "chroma": 0.80, "contrast": 0.95},
-        "winter_bright": {"undertone": -1.0, "lightness": 0.15, "chroma": 1.0, "contrast": 0.65},
-        "winter_deep": {"undertone": -1.0, "lightness": -0.60, "chroma": 0.60, "contrast": 0.80},
+        "spring_light": {"undertone": 1.0, "lightness": 1.0, "chroma": 0.41, "contrast": -0.41},
+        "spring_bright": {"undertone": 1.0, "lightness": 0.31, "chroma": 0.81, "contrast": 0.1},
+        "spring_true": {"undertone": 1.0, "lightness": 0.49, "chroma": 0.58, "contrast": 0.31},
+        "summer_light": {"undertone": -1.0, "lightness": 0.89, "chroma": -0.56, "contrast": -0.87},
+        "summer_true": {"undertone": -1.0, "lightness": 0.6, "chroma": -0.24, "contrast": -0.48},
+        "summer_mute": {"undertone": -1.0, "lightness": 0.31, "chroma": -1.0, "contrast": -0.45},
+        "autumn_mute": {"undertone": 1.0, "lightness": -0.28, "chroma": -0.84, "contrast": -0.23},
+        "autumn_true": {"undertone": 1.0, "lightness": -0.52, "chroma": -0.29, "contrast": 0.0},
+        "autumn_deep": {"undertone": 1.0, "lightness": -1.0, "chroma": -0.67, "contrast": 0.23},
+        "winter_true": {"undertone": -1.0, "lightness": -0.01, "chroma": 0.78, "contrast": 0.92},
+        "winter_bright": {"undertone": -1.0, "lightness": 0.14, "chroma": 1.0, "contrast": 0.54},
+        "winter_deep": {"undertone": -1.0, "lightness": -0.73, "chroma": 0.62, "contrast": 0.94}
     },
     "WEIGHTS": {"undertone": 2.0, "lightness": 1.0, "chroma": 1.0, "contrast": 0.8},
     "TEMPERATURE": 0.6,
+    "TONE_TEMPERATURE": 0.05,
 }
 
 
@@ -146,6 +149,12 @@ def normalize_calibration(raw: dict) -> dict:
             raise ValueError("TEMPERATURE는 0보다 커야 합니다.")
         cal["TEMPERATURE"] = temperature
 
+    if "TONE_TEMPERATURE" in raw:
+        tone_temperature = float(raw["TONE_TEMPERATURE"])
+        if tone_temperature <= 0:
+            raise ValueError("TONE_TEMPERATURE는 0보다 커야 합니다.")
+        cal["TONE_TEMPERATURE"] = tone_temperature
+
     return cal
 
 
@@ -173,8 +182,11 @@ PROTOTYPES = _LOADED_CALIBRATION["PROTOTYPES"]
 # 특징별 중요도: 웜/쿨 구분이 가장 중요하다
 WEIGHTS = _LOADED_CALIBRATION["WEIGHTS"]
 
-# softmax 온도: 작을수록 1위 확률이 커진다
+# softmax 온도: 계절 확률(12톤 전체 softmax 합산)에 쓴다
 TEMPERATURE = _LOADED_CALIBRATION["TEMPERATURE"]
+
+# 같은 계절 3톤 안에서 P(톤 | 계절)을 정하는 별도 softmax 온도
+TONE_TEMPERATURE = _LOADED_CALIBRATION["TONE_TEMPERATURE"]
 
 # 측정값 → 점수 변환 기준 (center, scale): score = tanh((value - center) / scale)
 SKIN_HUE = _LOADED_CALIBRATION["SKIN_HUE"]       # 피부 색상각(도). 높을수록 노란 기 → 웜
@@ -248,39 +260,76 @@ def compute_features(colors: dict, calibration: dict | None = None) -> dict[str,
     }
 
 
-def tone_scores(features: dict[str, float | None], calibration: dict | None = None) -> dict[str, float]:
-    """특징 점수로 12톤 확률(합계 1)을 계산한다. 없는 특징은 제외한다."""
+def _softmax_over(
+    features: dict[str, float | None],
+    calibration: dict,
+    temperature: float,
+    keys: list[str],
+) -> dict[str, float]:
     available = [f for f in FEATURES if features.get(f) is not None]
     if not available:
-        return {tone: 1 / len(TONES) for tone in TONES}
+        return {key: 1 / len(keys) for key in keys}
 
-    cal = _resolve(calibration)
-    weights = cal["WEIGHTS"]
-    prototypes = cal["PROTOTYPES"]
-    temperature = cal["TEMPERATURE"]
-
+    weights = calibration["WEIGHTS"]
+    prototypes = calibration["PROTOTYPES"]
     total_w = sum(weights[f] for f in available)
     if total_w == 0:
-        return {tone: 1 / len(TONES) for tone in TONES}
+        return {key: 1 / len(keys) for key in keys}
 
     logits = {}
-    for tone in TONES:
-        proto = prototypes[tone]
+    for key in keys:
+        proto = prototypes[key]
         dist = sum(weights[f] * (features[f] - proto[f]) ** 2 for f in available) / total_w
-        logits[tone] = -dist / temperature
+        logits[key] = -dist / temperature
 
     m = max(logits.values())
-    exp = {tone: math.exp(v - m) for tone, v in logits.items()}
+    exp = {key: math.exp(v - m) for key, v in logits.items()}
     z = sum(exp.values())
-    return {tone: exp[tone] / z for tone in TONES}
+    return {key: exp[key] / z for key in keys}
+
+
+def _base_tone_scores(
+    features: dict[str, float | None], calibration: dict
+) -> dict[str, float]:
+    """12톤 전체 softmax. 계절 확률 계산의 기반이 된다."""
+    return _softmax_over(features, calibration, calibration["TEMPERATURE"], TONES)
+
+
+def tone_conditional_scores(
+    features: dict[str, float | None], calibration: dict | None = None
+) -> dict[str, float]:
+    """P(톤 | 계절). 각 계절의 소속 3톤만으로 TONE_TEMPERATURE softmax를 계산한다."""
+    cal = _resolve(calibration)
+    result: dict[str, float] = {}
+    for season in SEASONS:
+        tones = [tone for tone in TONES if TONE_SEASON[tone] == season]
+        result.update(
+            _softmax_over(features, cal, cal["TONE_TEMPERATURE"], tones)
+        )
+    return result
+
+
+conditional_tone_scores = tone_conditional_scores
 
 
 def season_scores(features: dict[str, float | None], calibration: dict | None = None) -> dict[str, float]:
-    """특징 점수로 시즌 확률(합계 1)을 계산한다. 소속 3개 톤 확률의 합이다."""
-    tones = tone_scores(features, calibration)
+    """특징 점수로 시즌 확률(합계 1)을 계산한다. 12톤 softmax에서 소속 3톤을 합한다."""
+    cal = _resolve(calibration)
+    base = _base_tone_scores(features, cal)
     return {
-        season: sum(tones[tone] for tone in TONES if TONE_SEASON[tone] == season)
+        season: sum(base[tone] for tone in TONES if TONE_SEASON[tone] == season)
         for season in SEASONS
+    }
+
+
+def tone_scores(features: dict[str, float | None], calibration: dict | None = None) -> dict[str, float]:
+    """최종 12톤 확률(합계 1). scores[계절] × P(톤 | 계절)."""
+    cal = _resolve(calibration)
+    seasons = season_scores(features, cal)
+    conditional = tone_conditional_scores(features, cal)
+    return {
+        tone: seasons[TONE_SEASON[tone]] * conditional[tone]
+        for tone in TONES
     }
 
 
@@ -312,24 +361,35 @@ def _round_scores(raw: dict[str, float], keys: list[str]) -> dict[str, float]:
     return dict(sorted(rounded.items(), key=lambda kv: kv[1], reverse=True))
 
 
+def _round_tone_scores(
+    raw: dict[str, float], rounded_scores: dict[str, float]
+) -> dict[str, float]:
+    """톤 점수를 반올림하되 계절별 합이 반올림된 scores와 정확히 같도록 각 계절 1위에 오차를 몰아준다."""
+    rounded = {tone: round(float(raw[tone]), 3) for tone in TONES}
+    for season in SEASONS:
+        tones = [tone for tone in TONES if TONE_SEASON[tone] == season]
+        top = max(tones, key=lambda tone: raw[tone])
+        delta = round(float(rounded_scores[season]) - sum(rounded[t] for t in tones), 3)
+        rounded[top] = round(rounded[top] + delta, 3)
+    return dict(sorted(rounded.items(), key=lambda kv: kv[1], reverse=True))
+
+
 def classify(colors: dict, calibration: dict | None = None) -> dict:
     """SPEC 10.2: 계층 판정으로 12톤과 4계절 결과를 반환한다."""
     cal = _resolve(calibration)
     feats = compute_features(colors, cal)
     tone_raw = tone_scores(feats, cal)
-    season_raw = {
-        season: sum(tone_raw[tone] for tone in TONES if TONE_SEASON[tone] == season)
-        for season in SEASONS
-    }
+    season_raw = season_scores(feats, cal)
     season = max(season_raw, key=season_raw.get)
     season_tones = [tone for tone in TONES if TONE_SEASON[tone] == season]
     tone = max(season_tones, key=lambda candidate: tone_raw[candidate])
+    rounded_scores = _round_scores(season_raw, SEASONS)
 
     return {
         "season": season,
-        "scores": _round_scores(season_raw, SEASONS),
+        "scores": rounded_scores,
         "tone": tone,
-        "tone_scores": _round_scores(tone_raw, TONES),
+        "tone_scores": _round_tone_scores(tone_raw, rounded_scores),
         "features": {
             "undertone": _undertone_label(feats["undertone"]),
             "undertone_score": None if feats["undertone"] is None else round(feats["undertone"], 2),

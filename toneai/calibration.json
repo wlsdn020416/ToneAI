@@ -8,19 +8,20 @@
   "LIP_C": [30.0, 8.0],
   "CONTRAST": [42.0, 10.0],
   "PROTOTYPES": {
-    "spring_light": {"undertone": 1.0, "lightness": 0.95, "chroma": 0.45, "contrast": -0.35},
-    "spring_bright": {"undertone": 1.0, "lightness": 0.55, "chroma": 0.95, "contrast": 0.20},
-    "spring_true": {"undertone": 1.0, "lightness": 0.30, "chroma": 0.40, "contrast": 0.15},
-    "summer_light": {"undertone": -1.0, "lightness": 0.90, "chroma": -0.45, "contrast": -0.95},
-    "summer_true": {"undertone": -1.0, "lightness": 0.60, "chroma": -0.40, "contrast": -0.45},
-    "summer_mute": {"undertone": -1.0, "lightness": 0.30, "chroma": -0.95, "contrast": -0.40},
-    "autumn_mute": {"undertone": 1.0, "lightness": -0.25, "chroma": -0.85, "contrast": -0.15},
-    "autumn_true": {"undertone": 1.0, "lightness": -0.55, "chroma": -0.50, "contrast": 0.0},
-    "autumn_deep": {"undertone": 1.0, "lightness": -1.0, "chroma": -0.45, "contrast": 0.15},
-    "winter_true": {"undertone": -1.0, "lightness": -0.15, "chroma": 0.80, "contrast": 0.95},
-    "winter_bright": {"undertone": -1.0, "lightness": 0.15, "chroma": 1.0, "contrast": 0.65},
-    "winter_deep": {"undertone": -1.0, "lightness": -0.60, "chroma": 0.60, "contrast": 0.80}
+    "spring_light": {"undertone": 1.0, "lightness": 1.0, "chroma": 0.41, "contrast": -0.41},
+    "spring_bright": {"undertone": 1.0, "lightness": 0.31, "chroma": 0.81, "contrast": 0.1},
+    "spring_true": {"undertone": 1.0, "lightness": 0.49, "chroma": 0.58, "contrast": 0.31},
+    "summer_light": {"undertone": -1.0, "lightness": 0.89, "chroma": -0.56, "contrast": -0.87},
+    "summer_true": {"undertone": -1.0, "lightness": 0.6, "chroma": -0.24, "contrast": -0.48},
+    "summer_mute": {"undertone": -1.0, "lightness": 0.31, "chroma": -1.0, "contrast": -0.45},
+    "autumn_mute": {"undertone": 1.0, "lightness": -0.28, "chroma": -0.84, "contrast": -0.23},
+    "autumn_true": {"undertone": 1.0, "lightness": -0.52, "chroma": -0.29, "contrast": 0.0},
+    "autumn_deep": {"undertone": 1.0, "lightness": -1.0, "chroma": -0.67, "contrast": 0.23},
+    "winter_true": {"undertone": -1.0, "lightness": -0.01, "chroma": 0.78, "contrast": 0.92},
+    "winter_bright": {"undertone": -1.0, "lightness": 0.14, "chroma": 1.0, "contrast": 0.54},
+    "winter_deep": {"undertone": -1.0, "lightness": -0.73, "chroma": 0.62, "contrast": 0.94}
   },
   "WEIGHTS": {"undertone": 2.0, "lightness": 1.0, "chroma": 1.0, "contrast": 0.8},
-  "TEMPERATURE": 0.6
+  "TEMPERATURE": 0.6,
+  "TONE_TEMPERATURE": 0.05
 }
