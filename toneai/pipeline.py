@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import logging
+import time
+
 import cv2
 import numpy as np
 
@@ -10,6 +13,8 @@ from .color import extract_colors
 from .face import parse_face
 from .palette import get_palette
 from .whitebalance import correct_white_balance
+
+logger = logging.getLogger(__name__)
 
 MAX_SIDE = 1024  # 큰 사진은 줄여서 분석 (속도)
 
@@ -79,11 +84,26 @@ def analyze(image_rgb: np.ndarray, white_paper: bool = False) -> dict:
     Raises:
         toneai.face.FaceNotFoundError: 얼굴이 없을 때
     """
+    started = time.perf_counter()
     image = prepare_image(image_rgb)
+    logger.debug("timing stage=prepare elapsed=%.3fs", time.perf_counter() - started)
+
+    stage = time.perf_counter()
     masks = parse_face(image)  # 보정은 채널별 배율이라 마스크 위치는 그대로 쓸 수 있다
+    logger.debug("timing stage=face elapsed=%.3fs", time.perf_counter() - stage)
+
+    stage = time.perf_counter()
     corrected, wb = balance(image, masks, white_paper)
+    logger.debug("timing stage=white_balance elapsed=%.3fs", time.perf_counter() - stage)
+
+    stage = time.perf_counter()
     colors = extract_colors(corrected, masks)
+    logger.debug("timing stage=colors elapsed=%.3fs", time.perf_counter() - stage)
+
+    stage = time.perf_counter()
     result = classify(colors)
+    logger.debug("timing stage=classify elapsed=%.3fs", time.perf_counter() - stage)
+    logger.debug("timing stage=total elapsed=%.3fs", time.perf_counter() - started)
     return {
         "ok": True,
         "season": result["season"],

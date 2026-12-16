@@ -7,12 +7,16 @@
 
 from __future__ import annotations
 
+import logging
+import time
 import urllib.request
 from functools import lru_cache
 from pathlib import Path
 
 import cv2
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parent.parent
 LANDMARKER_PATH = ROOT / "models" / "face_landmarker.task"
@@ -131,10 +135,14 @@ def parse_face(image_rgb: np.ndarray) -> dict[str, np.ndarray]:
         FaceNotFoundError: 얼굴이 없을 때
     """
     h, w = image_rgb.shape[:2]
+    stage = time.perf_counter()
     landmarks = detect_landmarks(image_rgb)
+    logger.debug("timing stage=face_detect elapsed=%.3fs", time.perf_counter() - stage)
     x0, y0, x1, y1 = _face_box(landmarks, (h, w))
     crop = image_rgb[y0:y1, x0:x1]
+    stage = time.perf_counter()
     labels = segment(crop)
+    logger.debug("timing stage=segment elapsed=%.3fs", time.perf_counter() - stage)
 
     face_size = max(x1 - x0, y1 - y0)
     erode_px = max(1, face_size // 150)
