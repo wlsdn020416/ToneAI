@@ -153,7 +153,8 @@ def analyze(image_rgb: np.ndarray) -> AnalysisResult: ...
 필드 규칙
 - `colors`의 각 부위는 값이 없으면 `null`이다. 화면은 "측정 불가"로 표시한다.
 - `scores`는 4개 시즌 모두 포함하며 합계 1.0이다. 화면은 높은 순으로 정렬해 막대로 보여준다.
-- `features` 값: `undertone` = `warm | cool | neutral`, `lightness` · `chroma` · `contrast` = `low | medium | high`. `undertone_score`는 -1(쿨) ~ +1(웜).
+- `features` 값: `undertone` = `warm | cool | neutral`, `lightness` · `chroma` · `contrast` = `low | medium | high`. `undertone_score`는 -1(쿨) ~ +1(웜). 측정에 필요한 부위가 없으면 해당 값은 `null`이다 (예: 머리카락 · 눈이 모두 없으면 `contrast`가 `null`). 화면은 "-"로 표시한다.
+- `scores`의 키 순서는 확률이 높은 순이다.
 - `explanation`: LLM 해설 문자열. 4단계 전까지는 `null`.
 
 실패 응답

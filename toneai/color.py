@@ -50,11 +50,11 @@ def describe_lab(lab: np.ndarray) -> dict:
     """Lab 값을 hex / rgb / 명도·채도·색상각 정보로 정리한다."""
     L, a, b = (float(v) for v in lab)
     rgb = np.clip(lab2rgb(np.array([[[L, a, b]]]))[0, 0] * 255, 0, 255).round().astype(int)
-    rgb_t = tuple(int(v) for v in rgb)
+    rgb_l = [int(v) for v in rgb]
     return {
-        "hex": _to_hex(rgb_t),
-        "rgb": rgb_t,
-        "lab": (round(L, 1), round(a, 1), round(b, 1)),
+        "hex": _to_hex(tuple(rgb_l)),
+        "rgb": rgb_l,
+        "lab": [round(L, 1), round(a, 1), round(b, 1)],
         "lightness": round(L, 1),                       # 명도 L*
         "chroma": round(float(np.hypot(a, b)), 1),      # 채도 C*
         "hue": round(float(np.degrees(np.arctan2(b, a)) % 360), 1),  # 색상각 h
