@@ -216,9 +216,11 @@ web/
 - 순수 HTML/CSS/JS (빌드 도구, 프레임워크 없음). 모바일 우선 반응형.
 - 화면 흐름: **업로드 → 로딩 → 결과**
   1. 업로드: 사진 선택 / 드래그 앤 드롭, 미리보기, 촬영 가이드(README의 촬영 가이드 4항목)
+     - 흰 종이 체크박스가 선택되면 분석 요청에 `white_paper=true`를 보낸다.
   2. 로딩: 진행 표시 (수 초)
   3. 결과:
      - 진단 시즌 이름 + 설명
+     - `white_balance.cast_warning`이 `true`이면 시즌 이름 아래에 조명 경고 표시
      - 시즌 확률 막대 (4개, 높은 순)
      - 부위별 추출색 스와치 (피부 · 머리 · 눈 · 입술, hex 표시)
      - 특징 요약 (언더톤 / 명도 / 채도 / 대비)
@@ -240,7 +242,7 @@ web/
 ## 7. 테스트 (`tests/`, 트랙 B · `test_server.py`는 트랙 A)
 
 - pytest 사용. 실행: `pytest -m "not slow"` (빠른 테스트), `pytest -m slow` (모델 사용).
-- **`main`에 병합하기 전 두 명령 모두 통과해야 한다.** 다른 트랙 변경으로 깨진 테스트는 보고에 적는다.
+- 트랙은 두 명령을 실행하고, 다른 트랙 변경으로 깨진 테스트는 보고에 적는다. 총괄은 로컬 `main`에 병합한 뒤 두 명령을 실행하며, 모두 통과하면 push한다.
 - `docs/result.schema.json`: 4장 `AnalysisResult`와 실패 응답의 JSON Schema.
 - 필수 테스트
   - `test_schema.py`: `docs/SPEC.md` 4장 예시 JSON과 `web/mock/result.json`(있으면)이 스키마를 통과
