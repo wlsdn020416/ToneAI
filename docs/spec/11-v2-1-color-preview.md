@@ -1,8 +1,9 @@
 # 11. v2.1: 해설 색 이름 표시와 상의 색 미리보기 (`feat/v2-color-preview`)
 
 결과 JSON([4장](04-result-json.md) · [10.4](10-v2-12-tone.md)) 형식은 바꾸지 않는다. API를 하나 추가한다(11.3). 통합 브랜치는 `feat/v2-color-preview`이다. 각 트랙은 작업 시작 전 `git merge feat/v2-color-preview`를 실행하고, 총괄은 트랙 브랜치를 이 브랜치에 병합한 뒤 테스트가 통과하면 `main`에 병합한다. 소유 파일은 [1장](01-tracks.md)을 따르되, 이번 회차는 다음 예외를 둔다.
-- 트랙 A: 11.1만 담당 (`toneai/explanation.py`, 해설 테스트). `toneai/face.py`, `server.py`, `tests/test_server.py`는 이번에 수정하지 않는다.
-- 트랙 C: 11.2 · 11.4(`web/`)와 함께 11.3을 담당한다. 이번에 한해 `toneai/face.py`(`parse_cloth` 추가만, `parse_face` 변경 금지), `server.py`(`/api/cloth-mask` 추가만), `tests/test_server.py`(옷 영역 테스트 추가만), `tests/test_cloth.py`(새 파일)를 수정할 수 있다.
+- 트랙 A: 11.1, 11.3 (`toneai/explanation.py`, `toneai/face.py`의 `parse_cloth`, `server.py`의 `/api/cloth-mask`, `tests/test_server.py`, 이번에 한해 `tests/test_cloth.py`). `parse_face` 변경 금지.
+- 트랙 C: 11.2, 11.4 (`web/`).
+- (11.3을 트랙 C에 넘기려 했으나 트랙 A가 먼저 구현해 `774ce73`으로 병합했다. 이후 11.3 수정도 트랙 A가 한다.)
 
 ## 11.1 해설의 색 표기 (`explanation.py`, 트랙 A)
 
@@ -34,8 +35,9 @@
 - 업로드 이미지와 마스크는 저장하지 않는다.
 
 `face.parse_cloth(image_rgb) -> np.ndarray` ((H, W) bool)
-- 얼굴 랜드마크 기준으로 아래쪽을 넓힌 별도 크롭(예: 좌우 얼굴 폭의 1.2배, 위는 얼굴 위쪽, 아래는 턱에서 얼굴 높이의 2배 또는 이미지 끝)에 기존 SegFormer(`jonathandinu/face-parsing`)를 한 번 더 돌려 라벨 18(cloth)을 쓴다. 새 모델을 추가하지 않는다.
+- 얼굴 랜드마크 기준으로 아래쪽을 넓힌 별도 크롭(위는 얼굴 위쪽, 아래는 이미지 끝까지, 좌우는 얼굴 중심에서 얼굴 폭의 2.5배 또는 이미지 끝)에 기존 SegFormer(`jonathandinu/face-parsing`)를 한 번 더 돌려 라벨 18(cloth)을 쓴다. 새 모델을 추가하지 않는다.
 - `parse_face()`의 기존 크롭과 마스크는 바꾸지 않는다 (판정 결과가 변하면 안 된다).
+- 크롭 경계에서 옷이 직선으로 잘리면 안 된다. 상의가 사진 아래 끝까지 이어지면 마스크도 아래 끝까지 이어져야 한다 (총괄 확인: 첫 구현은 좌우 얼굴 폭 1.2배, 턱 아래 2배 크롭이라 astronaut 우주복이 x 118 · 332, y 388에서 직사각형으로 잘렸다).
 - 작은 구멍과 잡음은 형태학 연산으로 정리한다. 얼굴이 없으면 `FaceNotFoundError`.
 - CPU에서 장당 약 5초 걸린다 (총괄 측정: astronaut 크롭 5.3~5.5초). 그래서 분석 요청과 분리한다.
 
