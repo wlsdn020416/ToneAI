@@ -1,8 +1,8 @@
 """한국어 해설 생성: 로컬 문장 템플릿 + 선택적 Hugging Face 생성.
 
 기본 동작은 네트워크나 키 없이 로컬 템플릿만 사용한다.
-환경 변수 TONEAI_HF_TOKEN(또는 HF_TOKEN)과 TONEAI_HF_MODEL(또는 HF_MODEL)이
-모두 설정된 경우에만 Hugging Face Inference API를 호출하고,
+환경 변수 TONEAI_HF_TOKEN과 TONEAI_HF_MODEL이 모두 비어 있지 않을 때만
+Hugging Face Inference API의 chat completion을 호출하고,
 실패하면 로컬 해설을 반환한다.
 """
 
@@ -45,6 +45,7 @@ CONTRAST_NOUN = {
 }
 
 CLOSE_MARGIN = 0.12
+CLOSE_EPSILON = 1e-9
 DEFAULT_HF_TIMEOUT = 5.0
 
 LIGHTING_GUIDE = "조명 색이 치우쳐 결과가 부정확할 수 있으니 흰 종이를 얼굴 옆에 두고 다시 촬영해 보세요."
@@ -114,7 +115,7 @@ def local_explanation(
     second_name = SEASON_NAMES.get(second_season, second_season) if second_season else ""
     close = (
         len(ordered) > 1
-        and ordered[0][1] - ordered[1][1] <= CLOSE_MARGIN
+        and ordered[0][1] - ordered[1][1] <= CLOSE_MARGIN + CLOSE_EPSILON
     )
 
     if cast_warning and close:
@@ -140,8 +141,8 @@ def local_explanation(
 
 
 def _hf_config() -> tuple[str, str, float] | None:
-    token = os.environ.get("TONEAI_HF_TOKEN") or os.environ.get("HF_TOKEN")
-    model = os.environ.get("TONEAI_HF_MODEL") or os.environ.get("HF_MODEL")
+    token = (os.environ.get("TONEAI_HF_TOKEN") or "").strip()
+    model = (os.environ.get("TONEAI_HF_MODEL") or "").strip()
     if not token or not model:
         return None
     try:
@@ -183,15 +184,74 @@ def _hf_payload(
     }
 
 
+def _hf_system_prompt() -> str:
+    return (
+        "당신은 퍼스널 컬러 진단 결과를 한국어로 설명하는 도우미입니다. "
+        "반드시 2~3문장으로 작성하고, 주어진 진단 결과에 없는 내용은 추측하지 마세요. "
+        "측정되지 않은 특징(null)은 언급하지 마세요. "
+        "시즌 점수가 비슷하거나 cast_warning이 true이면 단정하지 말고 조명 안내를 포함하세요."
+    )
+
+
 def _hf_prompt(payload: dict) -> str:
     return (
-        "퍼스널 컬러 진단 결과를 한국어로 설명해 주세요.\n"
-        "규칙: 2~3문장으로 작성하고, 아래 진단 결과에 없는 내용은 추측하지 마세요.\n"
-        "측정되지 않은 특징(null)은 언급하지 마세요.\n"
-        "시즌 점수가 비슷하거나 cast_warning이 true이면 단정하지 말고 조명 안내를 포함하세요.\n"
+        "다음 진단 결과를 설명해 주세요.\n"
         "진단 결과: "
         + json.dumps(payload, ensure_ascii=False, sort_keys=True)
     )
+
+
+def _extract_content_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for part in content:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict):
+                parts.append(str(part.get("text") or ""))
+            else:
+                parts.append(str(getattr(part, "text", "") or ""))
+        return " ".join(part for part in parts if part)
+    if content is None:
+        return ""
+    return str(content)
+
+
+def _extract_chat_text(result: Any) -> str:
+    """SDK chat_completion 응답에서 메시지 본문을 꺼낸다."""
+    if result is None:
+        return ""
+    if isinstance(result, str):
+        return result
+    if isinstance(result, dict):
+        choices = result.get("choices")
+        if isinstance(choices, list) and choices:
+            return _extract_chat_text(choices[0])
+        if "message" in result:
+            return _extract_chat_text(result["message"])
+        if "content" in result:
+            return _extract_content_text(result["content"])
+        if "generated_text" in result:
+            return str(result.get("generated_text") or "")
+        return ""
+    if isinstance(result, list):
+        return _extract_chat_text(result[0]) if result else ""
+
+    choices = getattr(result, "choices", None)
+    if choices:
+        return _extract_chat_text(choices[0])
+    message = getattr(result, "message", None)
+    if message is not None:
+        return _extract_chat_text(message)
+    content = getattr(result, "content", None)
+    if content is not None:
+        return _extract_content_text(content)
+    generated = getattr(result, "generated_text", None)
+    if generated is not None:
+        return str(generated)
+    return ""
 
 
 def _call_hf_model(
@@ -200,22 +260,16 @@ def _call_hf_model(
     from huggingface_hub import InferenceClient
 
     client = InferenceClient(model=model, token=token, timeout=timeout)
-    result = client.text_generation(
-        _hf_prompt(payload),
-        max_new_tokens=180,
+    result = client.chat_completion(
+        messages=[
+            {"role": "system", "content": _hf_system_prompt()},
+            {"role": "user", "content": _hf_prompt(payload)},
+        ],
+        model=model,
+        max_tokens=180,
         temperature=0.3,
-        return_full_text=False,
     )
-    if isinstance(result, str):
-        return result
-    if isinstance(result, dict):
-        return str(result.get("generated_text") or "")
-    if isinstance(result, list) and result:
-        first = result[0]
-        if isinstance(first, dict):
-            return str(first.get("generated_text") or "")
-        return str(first)
-    return ""
+    return _extract_chat_text(result)
 
 
 def _clean_hf_text(text: Any) -> str:

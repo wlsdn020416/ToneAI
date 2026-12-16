@@ -16,6 +16,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -28,6 +29,14 @@ MOCK_PATH = WEB_DIR / "mock" / "result.json"
 MAX_BYTES = 10 * 1024 * 1024
 
 log = logging.getLogger("toneai")
+
+
+def load_env(path: Path | None = None) -> bool:
+    """프로젝트 루트 .env를 서버 시작 시 읽는다. 이미 설정된 환경 변수는 유지한다."""
+    return load_dotenv(dotenv_path=path or ROOT / ".env", override=False)
+
+
+load_env()
 
 MESSAGES = {
     "face_not_found": "얼굴을 찾지 못했습니다. 정면 얼굴이 잘 보이는 사진을 사용해 주세요.",
