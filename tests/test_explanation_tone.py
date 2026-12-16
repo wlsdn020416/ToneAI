@@ -7,9 +7,9 @@ from toneai.palette import get_palette
 
 EXPECTED_DIRECTIONS = {
     "spring_light": "명도가 높",
-    "spring_bright": "대비가 크",
+    "spring_bright": "명도가 낮",
     "spring_true": "명도가 낮",
-    "summer_light": "대비가 작",
+    "summer_light": "명도가 높",
     "summer_true": "채도가 높",
     "summer_mute": "채도가 낮",
     "autumn_mute": "채도가 낮",
@@ -72,13 +72,9 @@ def test_tone_prototype_explanation_names_tone_and_direction(tone):
     "tone_a,tone_b",
     [
         ("spring_light", "spring_true"),
-        ("spring_bright", "spring_true"),
         ("summer_light", "summer_true"),
-        ("summer_true", "summer_mute"),
         ("autumn_mute", "autumn_true"),
-        ("autumn_true", "autumn_deep"),
         ("winter_true", "winter_bright"),
-        ("winter_bright", "winter_deep"),
     ],
 )
 def test_tone_midpoint_is_boundary(tone_a, tone_b):

@@ -141,3 +141,49 @@ log-loss는 최종 12톤 확률(`label_ll`)과 계절을 정답으로 둔 조건
 - 두 값 사이에서 `TONE_CLOSE_MARGIN = 0.15`로 정했다. 기준점 입력 12개는 모두 단정 표현이 되고,
   두 기준점의 중간점 입력은 모두 "경계에 가깝습니다" 표현이 된다.
 - `scripts/calibrate.py --fit`은 `TONE_TEMPERATURE`도 무작위 탐색과 좌표 탐색으로 함께 탐색하고 제안 JSON에 저장한다.
+
+## 추가 결정 2
+
+### 배경
+
+이전 추가 결정의 기준점은 영점 평균과 P(톤 | 계절) ≥ 0.6은 만족했지만 일부 톤의 순서가 톤 의미와
+트랙 B 팔레트의 밝기 · 채도 순서(trouble/009)와 반대였다.
+- 여름 lightness: `summer_true 0.39 < summer_mute 0.52` (팔레트 평균 L*는 true 74.6 > mute 64.0)
+- 봄 chroma: `spring_true 0.45 < spring_light 0.50` (팔레트 평균 C*는 true 42.2 > light 27.1)
+- 겨울 chroma: `winter_true 0.50 < winter_deep 0.90` (팔레트 평균 C*는 true 39.9 > deep 19.0)
+- 봄 lightness: `spring_bright 0.59 > spring_true 0.21` (팔레트 평균 L*는 true 79.8 > bright 68.4)
+
+### 원인과 순서 제약
+
+합성 데이터는 기준점에서 Lab 값을 파생시켜 만들기 때문에, 합성 정확도와 log-loss는
+"기준점이 실제 톤 의미와 맞는가"를 검사하지 못한다. 기준점 순서가 뒤집혀도 합성 데이터 라벨도 같이 뒤집혀
+정확도가 높게 나올 수 있었다. 그래서 SPEC 10.2 조건 (4)의 팔레트 L* · C* 순서를 기준점의 명시적 제약으로 두었다.
+
+- 기본 기준점은 SPEC 10.2 조건 (4) 순서표와 이웃 값 0.15 이상 간격을 만족한다.
+- 계절별 3톤 평균은 v1 계절 기준점과 같게 유지했다.
+- 각 톤 기준점 입력의 P(톤 | 계절)은 `TONE_TEMPERATURE = 0.05`에서 최소 0.603으로 0.6 이상이다.
+- 단조성용 극단값(`spring_light` 최고 명도, `summer_mute` 최저 채도, `autumn_deep` 최저 명도,
+  `winter_bright` 최고 채도)은 12톤 전체에서 유일하게 유지했다.
+- 값은 사람이 읽기 쉽게 소수 둘째 자리로 정리했다.
+
+| ToneId | undertone | lightness | chroma | contrast |
+|---|---|---|---|---|
+| `spring_light` | 1.0 | 1.00 | 0.41 | -0.41 |
+| `spring_bright` | 1.0 | 0.31 | 0.81 | 0.10 |
+| `spring_true` | 1.0 | 0.49 | 0.58 | 0.31 |
+| `summer_light` | -1.0 | 0.89 | -0.56 | -0.87 |
+| `summer_true` | -1.0 | 0.60 | -0.24 | -0.48 |
+| `summer_mute` | -1.0 | 0.31 | -1.00 | -0.45 |
+| `autumn_mute` | 1.0 | -0.28 | -0.84 | -0.23 |
+| `autumn_true` | 1.0 | -0.52 | -0.29 | 0.00 |
+| `autumn_deep` | 1.0 | -1.00 | -0.67 | 0.23 |
+| `winter_true` | -1.0 | -0.01 | 0.78 | 0.92 |
+| `winter_bright` | -1.0 | 0.14 | 1.00 | 0.54 |
+| `winter_deep` | -1.0 | -0.73 | 0.62 | 0.94 |
+
+- `scripts/calibrate.py --fit`은 후보를 만들거나 좌표 탐색으로 바꾼 뒤마다 기준점을 보정해
+  계절별 3톤 평균(v1)과 순서 간격(`ORDER_GAP = 0.16`)을 강제한다. 제안 JSON은 4자리 반올림 뒤에도
+  최소 간격 0.15를 유지한다.
+- astronaut `scores`와 `season`은 그대로다: `spring_warm 0.599`, `autumn_warm 0.297`, `summer_cool 0.056`, `winter_cool 0.048`, `season = spring_warm`.
+- `tests/test_classifier.py`가 기본 기준점과 `--fit` 합성 제안의 순서 · 간격 · 평균, 그리고
+  팔레트 평균 L* · C* 순서와 기준점 lightness · chroma 순서의 일치를 검사한다.

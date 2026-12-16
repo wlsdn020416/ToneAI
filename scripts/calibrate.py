@@ -38,6 +38,37 @@ PARTS = ("skin", "hair", "eyes", "lips")
 PROB_COLUMNS = [f"prob_{s}" for s in SEASONS]
 TONE_PROB_COLUMNS = [f"prob_{t}" for t in TONES]
 MIN_CV_PEOPLE = 2
+ORDER_GAP = 0.16
+
+V1_SEASON_PROTOTYPES = {
+    "spring_warm": {"undertone": 1.0, "lightness": 0.6, "chroma": 0.6, "contrast": 0.0},
+    "summer_cool": {"undertone": -1.0, "lightness": 0.6, "chroma": -0.6, "contrast": -0.6},
+    "autumn_warm": {"undertone": 1.0, "lightness": -0.6, "chroma": -0.6, "contrast": 0.0},
+    "winter_cool": {"undertone": -1.0, "lightness": -0.2, "chroma": 0.8, "contrast": 0.8},
+}
+
+ORDER_RULES = {
+    "spring_warm": {
+        "lightness": ("chain", ["spring_light", "spring_true", "spring_bright"]),
+        "chroma": ("chain", ["spring_bright", "spring_true", "spring_light"]),
+        "contrast": ("min", "spring_light", ["spring_true", "spring_bright"]),
+    },
+    "summer_cool": {
+        "lightness": ("chain", ["summer_light", "summer_true", "summer_mute"]),
+        "chroma": ("chain", ["summer_true", "summer_light", "summer_mute"]),
+        "contrast": ("min", "summer_light", ["summer_true", "summer_mute"]),
+    },
+    "autumn_warm": {
+        "lightness": ("chain", ["autumn_mute", "autumn_true", "autumn_deep"]),
+        "chroma": ("chain", ["autumn_true", "autumn_deep", "autumn_mute"]),
+        "contrast": ("max", "autumn_deep", ["autumn_true", "autumn_mute"]),
+    },
+    "winter_cool": {
+        "lightness": ("chain", ["winter_bright", "winter_true", "winter_deep"]),
+        "chroma": ("chain", ["winter_bright", "winter_true", "winter_deep"]),
+        "contrast": ("min", "winter_bright", ["winter_true", "winter_deep"]),
+    },
+}
 
 CSV_COLUMNS = (
     ["file", "person", "label", "label_type", "season_label", "pred", "tone_pred"]
@@ -529,8 +560,53 @@ def _clamp(value: float, bounds: tuple[float, float]) -> float:
     return min(max(value, bounds[0]), bounds[1])
 
 
+def _repair_prototypes(calibration: dict) -> dict:
+    """순서 제약(이웃 0.16 이상)과 계절별 3톤 평균(v1)을 맞추도록 기준점을 보정한다."""
+    prototypes = calibration["PROTOTYPES"]
+    for season in SEASONS:
+        tones = [tone for tone in TONES if TONE_SEASON[tone] == season]
+        for feature in FEATURES:
+            mean = V1_SEASON_PROTOTYPES[season][feature]
+            values = {tone: float(prototypes[tone][feature]) for tone in tones}
+            offset = sum(values.values()) / len(tones) - mean
+            for tone in tones:
+                values[tone] -= offset
+
+            rule = ORDER_RULES.get(season, {}).get(feature)
+            if rule is not None:
+                kind = rule[0]
+                if kind == "chain":
+                    high, mid, low = rule[1]
+                    gap_high = max(ORDER_GAP, values[high] - values[mid])
+                    gap_low = max(ORDER_GAP, values[mid] - values[low])
+                    values[high] = mean + (2 * gap_high + gap_low) / 3
+                    values[mid] = mean + (-gap_high + gap_low) / 3
+                    values[low] = mean + (-gap_high - 2 * gap_low) / 3
+                elif kind == "min":
+                    low, others = rule[1], rule[2]
+                    min_gap = min(values[other] - values[low] for other in others)
+                    if min_gap < ORDER_GAP:
+                        delta = (ORDER_GAP - min_gap) / 1.5
+                        values[low] -= delta
+                        for other in others:
+                            values[other] += delta / 2
+                elif kind == "max":
+                    high, others = rule[1], rule[2]
+                    min_gap = min(values[high] - values[other] for other in others)
+                    if min_gap < ORDER_GAP:
+                        delta = (ORDER_GAP - min_gap) / 1.5
+                        values[high] += delta
+                        for other in others:
+                            values[other] -= delta / 2
+
+            for tone in tones:
+                prototypes[tone][feature] = values[tone]
+    return calibration
+
+
 def _perturb(calibration: dict, rng: random.Random, scale_factor: float) -> dict:
     candidate = copy.deepcopy(calibration)
+    _repair_prototypes(candidate)
     for key in classifier.REF_KEYS:
         center, scale = candidate[key]
         center_bounds, scale_bounds = REF_BOUNDS[key]
@@ -562,6 +638,7 @@ def _perturb(calibration: dict, rng: random.Random, scale_factor: float) -> dict
             rng.uniform(-0.4, 0.4) * scale_factor
         )
         candidate["TONE_TEMPERATURE"] = _clamp(tone_temp, (0.02, 1.0))
+    _repair_prototypes(candidate)
     return candidate
 
 
@@ -621,6 +698,7 @@ def _coordinate_search(calibration: dict, samples: list[dict]) -> dict:
             candidate["TONE_TEMPERATURE"] = _clamp(
                 candidate["TONE_TEMPERATURE"] + delta, bounds
             )
+        _repair_prototypes(candidate)
 
     for _ in range(3):
         improved = False
@@ -652,6 +730,7 @@ def fit_calibration(
         if base_calibration is not None
         else classifier.current_calibration()
     )
+    _repair_prototypes(base)
     best = copy.deepcopy(base)
     best_score = _objective(best, samples)
 
@@ -664,7 +743,7 @@ def fit_calibration(
 
     if refine:
         best = _coordinate_search(best, samples)
-    return best
+    return _repair_prototypes(best)
 
 
 def _person_folds(persons: list[str], folds: int) -> list[list[str]]:
@@ -766,6 +845,7 @@ def cross_validate(
 
 
 def _serialize_calibration(calibration: dict) -> dict:
+    calibration = _repair_prototypes(copy.deepcopy(calibration))
     output: dict = {}
     for key in classifier.REF_KEYS:
         center, scale = calibration[key]

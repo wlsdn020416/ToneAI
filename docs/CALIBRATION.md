@@ -96,6 +96,8 @@ CSV가 없으면 사진을 분석한 뒤 이어서 탐색합니다. 사진을 �
 
 - `toneai/calibration.json`에서 로드한 기준값의 현재 계절 정확도 · 톤 정확도와 탐색한 기준값 정확도
 - 12개 톤 기준점(`PROTOTYPES`)과 `TONE_TEMPERATURE`를 탐색한 결과
+  - 탐색 중에도 계절별 3톤 평균은 v1 계절 기준점으로 유지하고,
+    SPEC 10.2 조건 (4)의 톤 순서와 이웃 간격 0.15 이상을 만족하도록 기준점을 보정합니다.
 - 사람 단위 교차 검증의 계절 정확도 · 톤 정확도 (기본 사람 단위 5-fold, 사람 수가 적으면 leave-one-person-out)
 - `outputs/calibration.suggested.json`: 제안된 기준값 (PROTOTYPES 키 12개 ToneId, `TONE_TEMPERATURE` 포함)
 
