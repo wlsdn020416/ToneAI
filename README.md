@@ -45,7 +45,7 @@ ToneAI는 여러 개의 오픈소스 비전 모델과 색채학 기반 분석을
   ↓
 ② 부위 분리 (Face Parsing)  jonathandinu/face-parsing (SegFormer, Hugging Face)
   ↓
-③ 조명 보정                화이트밸런스 보정 (흰 종이 등 기준색 활용)
+③ 조명 보정                흰 종이를 함께 찍었다고 표시하면 화이트밸런스 보정
   ↓
 ④ 색 추출 + 분석           부위별 대표색 → CIE Lab 변환
                            · 언더톤(웜/쿨): b* 값, 색상각(hue angle)
@@ -78,8 +78,8 @@ ToneAI는 여러 개의 오픈소스 비전 모델과 색채학 기반 분석을
 | 얼굴 인식 | MediaPipe |
 | 부위 분리 | Hugging Face Transformers (SegFormer face-parsing) |
 | 이미지 처리 | OpenCV, NumPy, scikit-image (색공간 변환) |
-| 색 군집화 | scikit-learn (K-Means 대표색 추출) |
-| 웹 UI | Gradio |
+| 대표색 추출 | Lab 채널별 중앙값 |
+| 웹 UI | FastAPI + HTML/CSS/JS, 개발용 Gradio |
 | (선택) AI 해설 | 로컬 LLM (llama.cpp / Ollama) |
 | 배포 | Hugging Face Spaces |
 
@@ -110,6 +110,7 @@ python scripts/demo_step1.py [이미지 경로]
 
 # 테스트
 pytest -m "not slow"
+pytest -m slow
 ```
 
 ---
@@ -125,11 +126,12 @@ pytest -m "not slow"
   - [x] Lab 기반 언더톤 · 명도 · 채도 · 대비 계산
   - [x] 4계절 확률 스코어링
   - [ ] 실제 사진으로 판정 기준값 보정
-- [ ] **3단계: 웹 UI**
-  - [ ] Gradio 업로드 · 결과 화면
-  - [ ] 시즌별 컬러 팔레트 출력
+- [x] **3단계: 웹 UI**
+  - [x] 웹 및 Gradio 업로드 · 결과 화면
+  - [x] 시즌별 컬러 팔레트 출력
+  - [x] 흰 종이 체크박스 · 조명 경고
 - [ ] **4단계: 고도화**
-  - [ ] 가상 드레이핑
+  - [x] 가상 드레이핑
   - [ ] LLM 자연어 해설
   - [ ] 12톤 세분화
   - [ ] Hugging Face Spaces 배포

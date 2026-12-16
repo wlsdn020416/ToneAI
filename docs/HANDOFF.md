@@ -5,7 +5,7 @@
 ## 1. 총괄의 역할
 
 - 각 트랙 도구에 보낼 **작업 프롬프트를 작성**해 사용자에게 준다 (사용자가 복사해 전달).
-- 트랙의 작업 보고를 받으면 **검토 → 테스트 → `main`에 병합 → push** 한다.
+- 트랙의 작업 보고를 받으면 **검토 → `main`에 병합 → 테스트 → push** 한다.
 - `docs/SPEC.md`(명세), `README.md`, `AGENTS.md`, `trouble/README.md`(목록)를 관리한다.
 - 트랙 코드를 직접 구현하지 않는다. 병합 중 생기는 아주 작은 연결 수정(한두 줄)만 예외.
 
@@ -52,23 +52,23 @@ git push
 
 서버 실행 확인 (필요할 때): `conda run -n toneai python -m uvicorn server:app --port 8000` → http://127.0.0.1:8000 (모델 없이: `$env:TONEAI_MOCK='1'`)
 
-## 4. 진행 상황 (인수인계 시점)
+## 4. 진행 상황
 
-`main` = `428ca57` 이후 이 문서 커밋.
+최근 트랙 병합 커밋은 B `a692de1`과 C `bd445be`다.
 
 완료
 - 1단계 색 추출 (MediaPipe + SegFormer face-parsing, 중앙값 대표색)
 - 2단계 판정 (규칙 기반, 4계절 확률), 화이트밸런스 (흰 종이 표시 시만 적용 + 조명 경고)
 - FastAPI 서버, 웹 화면, Gradio 화면, 스키마 · 테스트
 
-**알려진 문제**: `main`에서 테스트 2개 실패 (`test_pipeline_analyze_passes_schema`, `test_spec_section_4_examples_pass_schema`). 스키마가 `white_balance` 필드를 허용하지 않음 → 트랙 B 작업 1번으로 지시됨.
+트랙 B에서 스키마에 선택 필드 `white_balance`를 추가해 SPEC 예시와 분석 결과 검증에서 발생하던 실패 2건을 해결했다. Gradio와 웹 화면에서 흰 종이 여부를 입력하고 조명 경고를 확인할 수 있다.
 
-전달된(또는 전달할) 작업 — 결과 보고를 기다리는 중
+트랙 작업 상태
 | 트랙 | 작업 | 상태 |
 |---|---|---|
 | A (OpenCode) | 판정 기준값 보정 도구: `calibration.json` 분리, `scripts/calibrate.py` (`--synthetic`, `--fit`, 교차 검증), 단계별 시간 로그, `docs/CALIBRATION.md` | 프롬프트 아래 5장. 원래 Sonnet용으로 썼던 것을 OpenCode에 보냄 |
-| B (OpenCode) | 스키마에 `white_balance` 추가(깨진 테스트 수정), Gradio에 흰 종이 체크박스 · 조명 경고 | 전달됨 |
-| C (Codex) | 웹에 흰 종이 체크박스(`white_paper=true` 전송) · `cast_warning` 안내 박스 · mock에 white_balance 추가 | 전달됨 |
+| B (OpenCode) | 스키마에 `white_balance` 추가, Gradio에 흰 종이 체크박스 · 조명 경고 | `5243576`, `210b10c` 검토 및 병합 완료 |
+| C (Codex) | 웹에 흰 종이 체크박스(`white_paper=true` 전송) · `cast_warning` 안내 박스 · mock에 `white_balance` 추가 | `08c70f2` 검토 및 병합 완료 |
 
 남은 로드맵 (README 참고)
 1. **실제 사진으로 기준값 보정** — 가장 중요. 진단 결과를 아는 사진이 시즌당 5~10장 필요 (사용자가 준비, `data/labeled/<season>/`, 커밋 금지)
