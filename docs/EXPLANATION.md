@@ -15,7 +15,7 @@ pip install -r requirements.txt
 
 ## 2. .env 파일 준비
 
-프로젝트 루트의 `.env.example`을 복사해 `.env`를 만들고 값을 채웁니다.
+프로젝트 루트에 `.env`가 없으면 `.env.example`을 복사해 만들고 값을 채웁니다.
 `.env`는 `.gitignore`에 있어 저장소에 커밋되지 않습니다. 토큰을 커밋하거나 로그에 남기지 마세요.
 
 ```powershell
@@ -24,7 +24,7 @@ copy .env.example .env
 
 ```dotenv
 TONEAI_HF_TOKEN=hf_...
-TONEAI_HF_MODEL=meta-llama/Llama-3.1-8B-Instruct
+TONEAI_HF_MODEL=Qwen/Qwen3.5-9B
 TONEAI_HF_TIMEOUT=5.0
 ```
 
@@ -62,5 +62,5 @@ $env:TONEAI_MOCK='1'; uvicorn server:app --reload
 
 - 로컬 해설은 판정 시즌, 측정된 언더톤·명도·채도·대비, 추천 팔레트를 근거로 3문장을 만듭니다.
 - 측정되지 않은 특징(`null`)은 문장에서 생략합니다.
-- 1위와 2위 시즌 점수 차이가 0.12 이하이거나 `cast_warning`이 `true`이면 단정적인 표현을 피하고 조명 안내를 포함합니다.
+- 로컬 해설은 1위와 2위 시즌 점수 차이가 0.12 이하이면 단정적인 표현을 피합니다. `cast_warning`이 `true`이면 조명과 재촬영 안내를 포함합니다.
 - 부동소수점 오차를 고려해 정확히 0.12 차이(예: 0.55와 0.43)도 근접한 결과로 처리합니다.

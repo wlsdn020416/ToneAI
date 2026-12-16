@@ -55,6 +55,7 @@ git push
 ## 4. 진행 상황
 
 트랙 병합 커밋은 A `2fc2372`, B `a692de1`, C `bd445be`다.
+진단 해설은 A `da4f2d9`, B `dbfbbd5`, C `3f53529`로 병합했다. 웹과 Gradio에서 로컬 한국어 해설을 표시하며, 서버의 [선택적 Hugging Face 설정](EXPLANATION.md)을 사용할 수 있다.
 
 완료
 - 1단계 색 추출 (MediaPipe + SegFormer face-parsing, 중앙값 대표색)
@@ -73,8 +74,7 @@ git push
 
 남은 로드맵 (README 참고)
 1. **실제 사진으로 기준값 보정** — 가장 중요. 진단 결과를 아는 사진이 시즌당 5~10장 필요 (사용자가 준비, `data/labeled/<season>/`, 커밋 금지)
-2. LLM 자연어 해설 (`explanation` 필드)
-3. 12톤 세분화
+2. 12톤 세분화
 
 외부 배포는 현재 작업 범위에서 제외한다. 웹 검증은 로컬 FastAPI에서 진행한다.
 

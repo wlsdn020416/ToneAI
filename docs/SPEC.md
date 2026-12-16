@@ -166,7 +166,7 @@ def correct_white_balance(image_rgb, face_mask=None) -> tuple[np.ndarray, dict]:
 - `scores`는 4개 시즌 모두 포함하며 합계 1.0이다. 화면은 높은 순으로 정렬해 막대로 보여준다.
 - `features` 값: `undertone` = `warm | cool | neutral`, `lightness` · `chroma` · `contrast` = `low | medium | high`. `undertone_score`는 -1(쿨) ~ +1(웜). 측정에 필요한 부위가 없으면 해당 값은 `null`이다 (예: 머리카락 · 눈이 모두 없으면 `contrast`가 `null`). 화면은 "-"로 표시한다.
 - `scores`의 키 순서는 확률이 높은 순이다.
-- `explanation`: LLM 해설 문자열. 4단계 전까지는 `null`.
+- `explanation`: 분석 결과를 설명하는 문자열. 실제 분석은 로컬 한국어 문장을 기본으로 제공하고, 서버 설정에 따라 Hugging Face 해설을 사용할 수 있다. 예시와 모의 응답에서는 `null`을 허용한다.
 - `white_balance` (선택 필드): 화이트밸런스 보정 정보.
   - 보정은 `white_paper=true`(흰 종이를 함께 촬영)일 때만 적용한다. 흰색이 아닌 밝은 배경(베이지 벽 등)을 기준으로 잘못 보정하면 웜/쿨이 뒤집히기 때문이다.
   - `method` = `white_patch | gray_world`, `gain` = 실제 적용한 RGB 배율, `applied` = 보정 여부, `strength` = 1.0 또는 0.0, `estimated_gain` = 추정한 배율(적용 여부와 무관).
@@ -224,6 +224,7 @@ web/
      - 시즌 확률 막대 (4개, 높은 순)
      - 부위별 추출색 스와치 (피부 · 머리 · 눈 · 입술, hex 표시)
      - 특징 요약 (언더톤 / 명도 / 채도 / 대비)
+     - `explanation`에 내용이 있으면 진단 해설 표시
      - 베스트 12색, 워스트 6색, 립 4색, 헤어 4색 팔레트
      - 가상 드레이핑 미리보기: 업로드한 사진 아래쪽에 선택한 팔레트 색을 깔아 비교 (색 클릭 시 변경)
      - 다시 하기 버튼

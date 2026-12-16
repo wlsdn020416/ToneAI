@@ -80,7 +80,7 @@ ToneAI는 여러 개의 오픈소스 비전 모델과 색채학 기반 분석을
 | 이미지 처리 | OpenCV, NumPy, scikit-image (색공간 변환) |
 | 대표색 추출 | Lab 채널별 중앙값 |
 | 웹 UI | FastAPI + HTML/CSS/JS, 개발용 Gradio |
-| (선택) AI 해설 | 로컬 LLM (llama.cpp / Ollama) |
+| 진단 해설 | 로컬 한국어 템플릿, 선택적 Hugging Face Chat Completion |
 
 ---
 
@@ -132,10 +132,12 @@ pytest -m slow
   - [x] 흰 종이 체크박스 · 조명 경고
 - [ ] **4단계: 고도화**
   - [x] 가상 드레이핑
-  - [ ] LLM 자연어 해설
+  - [x] 로컬 한국어 진단 해설과 선택적 Hugging Face 연동
   - [ ] 12톤 세분화
 
 실제 사진 준비와 기준값 탐색은 [보정 가이드](docs/CALIBRATION.md)를 참고하세요. 현재 작업은 로컬 실행과 검증을 기준으로 진행합니다.
+
+해설은 기본 설정으로 바로 표시됩니다. Hugging Face 모델 설정은 [해설 설정 가이드](docs/EXPLANATION.md)를 참고하세요.
 
 ---
 
